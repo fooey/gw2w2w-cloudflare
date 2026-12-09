@@ -207,7 +207,7 @@ Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` 
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 26+
+- [Node.js](https://nodejs.org/) 26.12+ (`.nvmrc` pins the exact version)
 - [pnpm](https://pnpm.io/) (via `corepack enable` — Node 26 no longer bundles Corepack, so run `npm install -g corepack` first)
 - A [GW2 API key](https://account.arena.net/applications)
 
