@@ -222,7 +222,7 @@ A Cloudflare account is **not** required for local development — wrangler simu
    - Scaffolds `apps/service-api/.dev.vars` with a `GW2_API_KEY` placeholder
    - Applies D1 migrations to the local wrangler simulation database
 5. Fill in your GW2 API key in `apps/service-api/.dev.vars` — get one at [account.arena.net/applications](https://account.arena.net/applications)
-6. Authenticate with Cloudflare _(deployment only, not required for local dev)_: `pnpm wrangler:login`
+6. Authenticate with Cloudflare _(deployment only, not required for local dev)_: `pnpm wrangler:login` for deploys, and `pnpm cf:login` for `pnpm db:query` and `pnpm tail` — the cf CLI keeps its own login
 7. Run all services in parallel: `pnpm dev`
 
 `pnpm dev` also runs `dev:seed`, which bootstraps the `MatchupPoller` Durable Object on startup so WvW data is available immediately without waiting for the first cron tick.
