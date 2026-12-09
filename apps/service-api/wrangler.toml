@@ -42,6 +42,10 @@ GW2_API_BASE = "https://api.guildwars2.com/v2"
 GW2_PROXY_BASE = "https://czt-proxy.gw2w2w.com/v2"
 # GW2_PROXY_SHARED_KEY is a secret — set it in .dev.vars for local dev
 # For production: pnpm dlx wrangler secret put GW2_PROXY_SHARED_KEY
+# Turns off hono/logger's ANSI colours (Hono checks the binding exists, not its value). Since
+# wrangler 4.172 the runtime escapes ESC in console output, so `wrangler dev` printed the codes as
+# literal "\u001b[32m", and Workers Logs stores them as raw escape text either way.
+NO_COLOR = "1"
 
 [observability.logs]
 enabled = true

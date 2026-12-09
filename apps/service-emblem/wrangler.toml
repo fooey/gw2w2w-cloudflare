@@ -31,6 +31,10 @@ bucket_name = "emblem-assets-dev"
 
 [vars]
 GW2_API_BASE = "https://api.guildwars2.com/v2"
+# Turns off hono/logger's ANSI colours (Hono checks the binding exists, not its value). Since
+# wrangler 4.172 the runtime escapes ESC in console output, so `wrangler dev` printed the codes as
+# literal "\u001b[32m", and Workers Logs stores them as raw escape text either way.
+NO_COLOR = "1"
 
 [observability]
 [observability.logs]
