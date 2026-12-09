@@ -4,13 +4,13 @@ import { Hono } from 'hono';
 import { describeRoute, resolver, validator } from 'hono-openapi';
 import { z } from 'zod';
 
-import type { CloudflareEnv, ErrorPayload } from '#index.ts';
-import { getDb } from '#db/index.ts';
-import { matchState } from '#db/schema.ts';
-import { withCachedResponse } from '#lib/cache-providers/cf-cache.ts';
-import { CACHE_TTL } from '#lib/resources/constants.ts';
-import { getMatchupPollerHealth } from '#lib/resources/matchupPollerHealth.ts';
-import { findMatchByWorld, MATCH_ID_RE, WvWMatchSchema } from '#lib/resources/wvw/matches.ts';
+import type { CloudflareEnv, ErrorPayload } from '#index';
+import { getDb } from '#db/index';
+import { matchState } from '#db/schema';
+import { withCachedResponse } from '#lib/cache-providers/cf-cache';
+import { CACHE_TTL } from '#lib/resources/constants';
+import { getMatchupPollerHealth } from '#lib/resources/matchupPollerHealth';
+import { findMatchByWorld, MATCH_ID_RE, WvWMatchSchema } from '#lib/resources/wvw/matches';
 
 /**
  * Called when D1 has no row for the requested match/world. A missing row is ambiguous on its own —

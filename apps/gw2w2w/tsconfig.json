@@ -1,9 +1,6 @@
 {
   "extends": "@repo/typescript-config/base.json",
   "compilerOptions": {
-    /* Modernize the Engine */
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
     "target": "ESNext",
     "lib": ["esnext", "dom", "dom.iterable"],
 

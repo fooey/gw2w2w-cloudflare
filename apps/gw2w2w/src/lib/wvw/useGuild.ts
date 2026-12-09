@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Guild } from '@repo/service-api/types';
 import { isEmpty } from '@repo/utils';
 
-import { getClientApi } from '#lib/api/api.client.ts';
+import { getClientApi } from '#lib/api/api.client';
 import { fetchGuild } from '#lib/api/gw2/guild';
 
 export type UseGuildResult = Guild | null;

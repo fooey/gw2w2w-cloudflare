@@ -1,6 +1,6 @@
 import { integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 
-import type { WvWMapType, WvWMatch, WvWTeamColor } from '#lib/resources/wvw/matches.ts';
+import type { WvWMapType, WvWMatch, WvWTeamColor } from '#lib/resources/wvw/matches';
 
 type WvWEventType = 'capture' | 'claim';
 type WvWObjectiveType = 'Camp' | 'Tower' | 'Keep' | 'Castle' | 'Ruins';

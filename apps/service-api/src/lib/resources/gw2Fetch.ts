@@ -1,6 +1,6 @@
 import { isEmpty, isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
+import type { CloudflareEnv } from '#index';
 
 // KV keys written by the gw2HealthCheck cron (not by gw2Fetch itself) — see cron/gw2HealthCheck.ts.
 // Value is a timestamp (ms since epoch, UTC) up to which the endpoint should be treated as unhealthy.

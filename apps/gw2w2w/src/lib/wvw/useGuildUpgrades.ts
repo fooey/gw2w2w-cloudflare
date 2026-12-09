@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { GuildUpgrade } from '@repo/service-api/types';
 
-import { getClientApi } from '#lib/api/api.client.ts';
+import { getClientApi } from '#lib/api/api.client';
 import { fetchGuildUpgrades } from '#lib/api/gw2/guildUpgrades';
 
 export function useGuildUpgrades(

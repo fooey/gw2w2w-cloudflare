@@ -1,12 +1,12 @@
-import type { CloudflareEnv } from '#index.ts';
-import { getColor } from '#lib/resources/color.ts';
-import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem.ts';
-import { getGuildUpgrades } from '#lib/resources/guild/upgrades.ts';
-import { gw2Fetch } from '#lib/resources/gw2Fetch.ts';
-import { getWvWAbility } from '#lib/resources/wvw/abilities.ts';
-import { getWvWObjective } from '#lib/resources/wvw/objectives.ts';
-import { getWvWRank } from '#lib/resources/wvw/ranks.ts';
-import { getWvWUpgrade } from '#lib/resources/wvw/upgrades.ts';
+import type { CloudflareEnv } from '#index';
+import { getColor } from '#lib/resources/color';
+import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem';
+import { getGuildUpgrades } from '#lib/resources/guild/upgrades';
+import { gw2Fetch } from '#lib/resources/gw2Fetch';
+import { getWvWAbility } from '#lib/resources/wvw/abilities';
+import { getWvWObjective } from '#lib/resources/wvw/objectives';
+import { getWvWRank } from '#lib/resources/wvw/ranks';
+import { getWvWUpgrade } from '#lib/resources/wvw/upgrades';
 
 // Appended directly to GW2_API_BASE / GW2_PROXY_BASE via gw2Fetch — both already include `/v2`.
 const GW2_BUILD_PATH = '/build';

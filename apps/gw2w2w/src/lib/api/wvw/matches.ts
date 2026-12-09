@@ -1,6 +1,6 @@
 import type { WvWMatch } from '@repo/service-api/types';
 
-import type { ServiceApiClient } from '#lib/api/api.client.ts';
+import type { ServiceApiClient } from '#lib/api/api.client';
 
 export type WvwMatchLookupResult =
   | { status: 'ok'; match: WvWMatch }

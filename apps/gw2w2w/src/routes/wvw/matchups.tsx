@@ -1,6 +1,6 @@
-import { getApi } from '#lib/api/api.server.ts';
+import { getApi } from '#lib/api/api.server';
 import { fetchWvwMatches } from '#lib/api/wvw/matches';
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 import { SiteLayout } from '#ui/layout/SiteLayout';
 import { Dashboard } from '#ui/wvw/dashboard/Dashboard';
 

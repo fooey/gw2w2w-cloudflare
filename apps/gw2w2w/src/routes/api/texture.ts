@@ -1,7 +1,7 @@
 import { CACHE_TTL } from '@repo/service-api/lib/resources/constants';
 import { isEmpty, isNonEmptyString } from '@repo/utils';
 
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 
 import type { Route } from './+types/texture';
 

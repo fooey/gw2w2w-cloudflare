@@ -1,6 +1,6 @@
 import { isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
+import type { CloudflareEnv } from '#index';
 
 // Longer than MatchupPoller's own 20s alarm cadence so a single delayed/missed tick doesn't get
 // flagged stale before the poller has had a fair chance to catch up — matches the threshold

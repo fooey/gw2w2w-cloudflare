@@ -1,5 +1,12 @@
 {
   "extends": "@repo/typescript-config/base.json",
+  "compilerOptions": {
+    // The one package Node loads directly (each app's vitest.config.ts imports base.config.ts
+    // before Vite's pipeline is active), so type-check imports against Node's own rules rather
+    // than the bundler resolution in base.json.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
+  },
   "include": ["*.ts"],
   "exclude": ["node_modules"]
 }

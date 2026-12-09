@@ -65,6 +65,16 @@ Primary linting is OXC-based. See `linting.md` for the active lint architecture,
 
 - **Check all packages**: `pnpm ci:types` (TypeScript 7's native `tsc`)
 
+## Import Specifiers
+
+Local imports never carry a file extension (no `.ts` / `.tsx`) — relative (`./matches`) or `#` subpath (`#lib/resources/guild`). `tsc` enforces this: `allowImportingTsExtensions` is deliberately off in `base.json`, so an import naming a `.ts` file fails `ci:types`. Don't turn it back on to silence that error — drop the extension.
+
+- **Type-checking uses `moduleResolution: "Bundler"`**, set once in `@repo/typescript-config/base.json`. Everything here is bundled by Vite or wrangler's esbuild before it runs — Cloudflare only ever receives the bundled JavaScript — so import resolution is the bundler's job, not Node's.
+- **Exception: `packages/vitest-config` keeps `NodeNext`**, because Node loads its `base.config.ts` directly. The same goes for any file Node itself runs (a future `cloudflare.config.ts`, the `.mjs` scripts): relative imports there need real extensions.
+- **`service-api`, `service-emblem`** map `"#*": "./src/*.ts"` — the mapping supplies the extension, since esbuild takes mapped paths literally. Folder imports therefore need an explicit `/index` (`#routes/gw2/index`), and `#` can only reach TypeScript files: `#data/foo.json` would resolve to `foo.json.ts`. Import JSON, SQL, WASM and other non-TS files with a relative path.
+- **`gw2w2w`** maps `#*` to a fallback array (`./src/*`, `./src/*.ts`, `./src/*/index.ts`, …). That only works because Vite builds this app. Node and wrangler's esbuild don't move on to the next array entry when a file is missing, and `tsc` accepts the array anyway, so `ci:types` won't catch it. Don't copy it into the services.
+- Vite and Vitest resolve these mappings natively, using the importing file's nearest `package.json`. That covers service-api source loaded from service-emblem's tests too, so don't add custom `#` resolver plugins or aliases to Vitest configs.
+
 ## Package Boundaries
 
 Architectural rules enforced across the monorepo:

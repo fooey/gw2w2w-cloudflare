@@ -1,9 +1,9 @@
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
 
-import { getApi } from '#lib/api/api.server.ts';
+import { getApi } from '#lib/api/api.server';
 import { fetchAllColors } from '#lib/api/gw2/color';
 import { fetchAllBackgrounds, fetchAllForegrounds } from '#lib/api/gw2/emblem';
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 import { EmblemDesigner } from '#ui/designer/EmblemDesigner';
 import { SiteLayout } from '#ui/layout/SiteLayout';
 

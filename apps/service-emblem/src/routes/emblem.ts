@@ -7,8 +7,8 @@ import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { CACHE_TTL } from '@repo/service-api/lib/resources/constants';
 import { isNonEmptyString, validateArenaNetUuid } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
-import { getApiClient, getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api.ts';
+import type { CloudflareEnv } from '#index';
+import { getApiClient, getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
 
 const getEnableCacheLogging = () => true;
 

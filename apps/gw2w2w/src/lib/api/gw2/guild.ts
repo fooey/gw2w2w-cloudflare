@@ -1,4 +1,4 @@
-import type { ServiceApiClient } from '#lib/api/api.client.ts';
+import type { ServiceApiClient } from '#lib/api/api.client';
 
 /**
  * A 4xx is a real answer: service-api returns 404 for a guild that does not exist and 400 for a

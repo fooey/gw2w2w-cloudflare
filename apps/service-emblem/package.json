@@ -5,10 +5,10 @@
   "keywords": [],
   "license": "ISC",
   "author": "",
-  "type": "commonjs",
+  "type": "module",
   "main": "src/index.ts",
   "imports": {
-    "#*": "./src/*"
+    "#*": "./src/*.ts"
   },
   "scripts": {
     "dev": "wrangler dev --port 8787 --local",

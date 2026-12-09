@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import type { CloudflareEnv } from '#index.ts';
-import { createCacheProviders } from '#lib/cache-providers/index.ts';
-import { apiFetch } from '#lib/resources/api.ts';
-import { withFilteredObjectCache } from '#lib/resources/cache-wrapper.ts';
-import { CACHE_TTL } from '#lib/resources/constants.ts';
+import type { CloudflareEnv } from '#index';
+import { createCacheProviders } from '#lib/cache-providers/index';
+import { apiFetch } from '#lib/resources/api';
+import { withFilteredObjectCache } from '#lib/resources/cache-wrapper';
+import { CACHE_TTL } from '#lib/resources/constants';
 
 // matchId format: region-tier, e.g. "1-1" through "1-4" (NA) or "2-1" through "2-5" (EU)
 export const MATCH_ID_RE = /^(?:1-[1-4]|2-[1-5])$/u;

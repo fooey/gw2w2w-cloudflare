@@ -1,4 +1,4 @@
-import type { ServiceApiClient } from '#lib/api/api.client.ts';
+import type { ServiceApiClient } from '#lib/api/api.client';
 
 export async function fetchWvwGuild(api: ServiceApiClient, guildId: string) {
   const res = await api.gw2.wvw.guilds.guild[':guildId'].$get({ param: { guildId } });

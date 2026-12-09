@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import type { WvWMatch } from '@repo/service-api/types';
 import { withJitter } from '@repo/utils';
 
-import { getClientApi } from '#lib/api/api.client.ts';
+import { getClientApi } from '#lib/api/api.client';
 import { fetchWvwMatches } from '#lib/api/wvw/matches';
 import { useUserPrefs } from '#lib/store/userPrefs';
 import { LANGS } from '#ui/wvw/config/lang';

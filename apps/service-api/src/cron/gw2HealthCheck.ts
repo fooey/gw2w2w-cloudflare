@@ -1,7 +1,7 @@
 import { isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
-import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY } from '#lib/resources/gw2Fetch.ts';
+import type { CloudflareEnv } from '#index';
+import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY } from '#lib/resources/gw2Fetch';
 
 const HEALTH_CHECK_PATH = '/build';
 // Longer than the 1-minute cron interval so a single delayed/missed tick doesn't

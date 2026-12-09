@@ -1,4 +1,4 @@
-import type { ServiceApiClient } from '#lib/api/api.client.ts';
+import type { ServiceApiClient } from '#lib/api/api.client';
 
 export async function fetchWvwObjectives(api: ServiceApiClient) {
   const res = await api.gw2.wvw.objectives.$get();
