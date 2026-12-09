@@ -8,13 +8,5 @@ export default mergeConfig(
     oxc: {
       jsx: { runtime: 'automatic' },
     },
-    test: {
-      server: {
-        deps: {
-          // Process workspace packages (TypeScript source, not compiled)
-          inline: [/@repo\//u],
-        },
-      },
-    },
   }),
 );
