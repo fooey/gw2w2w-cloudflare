@@ -52,7 +52,7 @@
     "oxfmt": "^0.82.0",
     "oxlint": "^1.81.0",
     "oxlint-tsgolint": "^7.0.2001",
-    "turbo": "^2.10.12",
+    "turbo": "^2.11.14",
     "typescript": "catalog:"
   },
   "engines": {
