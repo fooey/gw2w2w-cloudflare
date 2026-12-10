@@ -55,8 +55,10 @@ export default defineConfig({
     ],
   },
   plugins: [
-    // Runs the server build inside workerd, so loaders see the real bindings in dev.
-    cloudflare({ viteEnvironment: { name: 'ssr' } }),
+    // Runs the server build inside workerd, so loaders see the real bindings in dev. The inspector
+    // port is pinned (9229 app, 9230 service-api, 9231 service-emblem): left on auto, the dev
+    // servers `pnpm dev` starts together race to claim 9229.
+    cloudflare({ viteEnvironment: { name: 'ssr' }, inspectorPort: 9229 }),
     tailwindcss(),
     // React Compiler via oxc-transform-react (the Rust port's Node bindings), not Babel. Must run
     // before reactRouter()'s JSX transform — the compiler requires original, untransformed JSX.
@@ -72,8 +74,8 @@ export default defineConfig({
     reactRouter(),
   ],
   build: {
-    // Emitted so Cloudflare can symbolicate production stack traces (paired with
-    // upload_source_maps in wrangler.toml). Without these, Workers errors are minified frames.
+    // Emitted so Cloudflare can symbolicate production stack traces: `cf deploy` uploads the source
+    // maps it finds in the build output. Without these, Workers errors are minified frames.
     sourcemap: true,
   },
   define: {

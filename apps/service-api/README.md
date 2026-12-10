@@ -7,10 +7,12 @@ Hono Worker that serves as the backend for [gw2w2w.com](https://gw2w2w.com). Pro
 ## Local Development
 
 ```sh
-pnpm dev          # starts wrangler on port 8788
+pnpm dev          # starts cf dev on 127.0.0.1:8788
 pnpm dev:seed     # seeds local D1 with sample data
-pnpm db:replicate # replicates production D1 to local
+pnpm db:replicate # replaces local D1 with a copy of production
 ```
+
+`db:replicate` only reads production — plain `SELECT`s through your `pnpm cf:login` session, which (unlike D1's export API) don't lock the live database. Stop `pnpm dev` first, since it holds the local database open. Only local D1 is replaced; local KV, R2 and Durable Object state are kept.
 
 ## API Endpoints
 

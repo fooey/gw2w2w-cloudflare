@@ -2,15 +2,17 @@
   "extends": ["//"],
   "tags": ["app"],
   "tasks": {
-    // React Router generates the per-route `./+types/*` modules into .react-router/, which is
-    // gitignored — so on a fresh checkout anything that resolves route types must run this first.
-    // Declared once here rather than prefixed onto three scripts, and cached like any other task.
+    // Two generators, both writing gitignored output that type-checking needs on a fresh checkout:
+    // React Router's per-route `./+types/*` modules (.react-router/) and the Worker's Env + runtime
+    // types from `cf workers types` (.cloudflare/types/). Declared once here rather than prefixed
+    // onto three scripts, and cached like any other task.
     "typegen": {
-      // Generated output references route modules structurally (`typeof import("../x.js")`), so it
-      // only changes when the route tree does — not when a route's internals change. Scoping inputs
-      // this way keeps edits to components and lib code from invalidating the cache.
-      "inputs": ["src/routes.ts", "src/routes/**", "src/root.tsx", "react-router.config.ts"],
-      "outputs": [".react-router/**"]
+      // Route types reference route modules structurally (`typeof import("../x.js")`), so they only
+      // change when the route tree does — not when a route's internals change. Worker types change
+      // with cloudflare.config.ts. Scoping inputs this way keeps edits to components and lib code
+      // from invalidating the cache.
+      "inputs": ["src/routes.ts", "src/routes/**", "src/root.tsx", "react-router.config.ts", "cloudflare.config.ts"],
+      "outputs": [".react-router/**", ".cloudflare/types/**"]
     },
     // Each of these restates the root definition: a task defined in a package config replaces the
     // root's entry for that task rather than merging with it.
@@ -25,7 +27,7 @@
       "dependsOn": ["^build", "typegen"],
       "env": ["CF_PAGES_COMMIT_SHA"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["build/**", "dist/**"]
+      "outputs": [".cloudflare/output/**"]
     }
   }
 }

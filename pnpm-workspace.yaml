@@ -13,6 +13,12 @@ ignoreWorkspaceRootCheck: true
 # from .npmrc any more.
 engineStrict: true
 
+# Each app's `deploy` script (run by Cloudflare Workers Builds) relies on pnpm running its
+# `predeploy` guard first, which refuses to deploy outside Workers Builds. That's pnpm's default;
+# pinned here so the repo states the dependency (it also outranks `npm_config_enable_pre_post_scripts`,
+# though `--config.enable-pre-post-scripts=false` and `pnpm_config_*` env vars still override it).
+enablePrePostScripts: true
+
 allowBuilds:
   esbuild: true
   sharp: true
@@ -34,6 +40,7 @@ overrides:
   # `shell-quote` needs no override: concurrently >=10.1.0 pins a patched 1.12.0 (1.9.0, pinned by 10.0.5, is not).
 
 catalog:
+  '@cloudflare/vite-plugin': '^2.0.1'
   '@cloudflare/workers-types': '^5.20261208.1'
   '@js-temporal/polyfill': '^0.5.1'
   '@types/lodash-es': '^4.17.12'
@@ -44,5 +51,4 @@ catalog:
   typescript: '^7.0.2'
   vite: '^8.4.2'
   vitest: '^5.1.2'
-  wrangler: '^4.173.1'
   zod: '^4.6.7'

@@ -390,7 +390,7 @@ The server-side engine. No client changes — pure backend infrastructure.
 3. **D1 writes** — event inserts (`INSERT OR IGNORE`), match state upserts
 4. **Cold-start recovery** — DO constructor reads D1 match state to rebuild in-memory snapshot
 
-**Verify:** Tail DO logs (`wrangler tail`) to confirm alarm loop firing ~every 6s. Query D1 directly to confirm `match_state` rows being upserted and `events` rows accumulating. Confirm no duplicate events after a forced DO eviction (cold-start test).
+**Verify:** Tail DO logs (`pnpm tail:api`) to confirm alarm loop firing ~every 6s. Query D1 directly to confirm `match_state` rows being upserted and `events` rows accumulating. Confirm no duplicate events after a forced DO eviction (cold-start test).
 
 ---
 

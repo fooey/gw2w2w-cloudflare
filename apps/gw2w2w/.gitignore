@@ -39,3 +39,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# Cloudflare tooling: cf CLI build output, generated types and local dev state
+.cloudflare/

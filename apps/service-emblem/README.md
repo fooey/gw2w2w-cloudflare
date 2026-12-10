@@ -7,10 +7,10 @@ Hono Worker that renders Guild Wars 2 guild emblems as WebP images. Fetches guil
 ## Local Development
 
 ```sh
-pnpm dev    # starts wrangler on port 8787
+pnpm dev    # starts cf dev (Vite + the Cloudflare Vite plugin) on 127.0.0.1:8787
 ```
 
-Requires `service-api` running on port 8788 (accessed via Service Binding in production, RPC client locally).
+Worker configuration lives in `cloudflare.config.ts` (the cf CLI); dev-server settings in `vite.config.ts`. Requires `service-api` running on port 8788 (accessed via Service Binding in production, RPC client locally).
 
 ## Endpoints
 

@@ -50,6 +50,14 @@ This formats all files, then runs all CI checks in order: format (verify) → li
 
 **`ci:audit` (`pnpm audit`) is deliberately not part of `ci:all`.** It's a different flavor of check than the rest of the pipeline — it hits the npm registry's audit endpoint over the network to check for security advisories, rather than validating anything in this codebase, and can fail on registry/network issues unrelated to your change. Before opening a PR, run it once alongside your final verification pass: `pnpm ci:all` (or `ci:all:quiet`) followed by `pnpm ci:audit`. CI also runs `ci:audit` as its own separate job on every PR, so this isn't your only safety net — it's just a chance to catch new advisories before they show up in review.
 
+## Deployment
+
+**Deploys only ever run in Cloudflare Workers Builds, from GitHub — locally initiated deploys are deliberately unsupported.** Never run a deploy command yourself (`cf deploy`, `pnpm run deploy`, `wrangler deploy`), and don't add deploy shortcuts anywhere else (no root `deploy*` scripts), even when `cf migrate` or Cloudflare's docs suggest them.
+
+Each app's `deploy` script exists only for Workers Builds, whose deploy command calls it: `pnpm run deploy` for gw2w2w, `pnpm --filter <name> run deploy` for the services. Each app pairs it with `"predeploy": "node ../../scripts/predeploy.mjs"`, which pnpm runs first and which refuses unless `WORKERS_CI=1` (set by Workers Builds), so `deploy` never runs locally. Keep a `predeploy` guard next to every `deploy` script, and keep `enablePrePostScripts: true` in `pnpm-workspace.yaml` — with pre/post scripts off, pnpm would skip the guard and run `deploy` anyway. The scripts keep the real `cf deploy` command and flags in the repo, so changing how a Worker deploys is a reviewed code change rather than a dashboard edit. gw2w2w's uses `--prebuilt` because its Builds build command (`pnpm run build`) already produced the output; the services have no Builds build command, so theirs build as they deploy.
+
+The rest of each Worker's Builds settings — build command, root directory, watch paths, build variables — live in the Cloudflare dashboard, not in this repo (read them with `cf builds workers get <script-tag>`; the tag is the `id` from `cf workers list`). Builds takes Node from the root `.nvmrc` and pnpm from `packageManager`. A change to those, to the `build`/`deploy` scripts, or to `cloudflare.config.ts` can break production builds on the next push to `main` — flag that before such a change is merged.
+
 ## Code Formatting
 
 This repo uses Oxfmt (`oxfmt.json` covers formatting rules, Tailwind class sorting, and import sorting).
@@ -69,10 +77,10 @@ Primary linting is OXC-based. See `linting.md` for the active lint architecture,
 
 Local imports never carry a file extension (no `.ts` / `.tsx`) — relative (`./matches`) or `#` subpath (`#lib/resources/guild`). `tsc` enforces this: `allowImportingTsExtensions` is deliberately off in `base.json`, so an import naming a `.ts` file fails `ci:types`. Don't turn it back on to silence that error — drop the extension.
 
-- **Type-checking uses `moduleResolution: "Bundler"`**, set once in `@repo/typescript-config/base.json`. Everything here is bundled by Vite or wrangler's esbuild before it runs — Cloudflare only ever receives the bundled JavaScript — so import resolution is the bundler's job, not Node's.
-- **Exception: `packages/vitest-config` keeps `NodeNext`**, because Node loads its `base.config.ts` directly. The same goes for any file Node itself runs (a future `cloudflare.config.ts`, the `.mjs` scripts): relative imports there need real extensions.
-- **`service-api`, `service-emblem`** map `"#*": "./src/*.ts"` — the mapping supplies the extension, since esbuild takes mapped paths literally. Folder imports therefore need an explicit `/index` (`#routes/gw2/index`), and `#` can only reach TypeScript files: `#data/foo.json` would resolve to `foo.json.ts`. Import JSON, SQL, WASM and other non-TS files with a relative path.
-- **`gw2w2w`** maps `#*` to a fallback array (`./src/*`, `./src/*.ts`, `./src/*/index.ts`, …). That only works because Vite builds this app. Node and wrangler's esbuild don't move on to the next array entry when a file is missing, and `tsc` accepts the array anyway, so `ci:types` won't catch it. Don't copy it into the services.
+- **Type-checking uses `moduleResolution: "Bundler"`**, set once in `@repo/typescript-config/base.json`. Everything here is bundled by Vite (the Cloudflare Vite plugin, behind `cf build` / `cf dev`) before it runs — Cloudflare only ever receives the bundled JavaScript — so import resolution is the bundler's job, not Node's.
+- **Exception: `packages/vitest-config` keeps `NodeNext`**, because Node loads its `base.config.ts` directly. The same goes for any file Node itself runs (each app's `cloudflare.config.ts`, which `cf` loads with Node, and the `.mjs` scripts): relative imports there need real extensions.
+- **`service-api`, `service-emblem`** map `"#*": "./src/*.ts"` — the mapping supplies the extension. Node and esbuild take mapped paths literally (unlike Vite), so this keeps them resolvable outside Vite too. Folder imports therefore need an explicit `/index` (`#routes/gw2/index`), and `#` can only reach TypeScript files: `#data/foo.json` would resolve to `foo.json.ts`. Import JSON, SQL, WASM and other non-TS files with a relative path.
+- **`gw2w2w`** maps `#*` to a fallback array (`./src/*`, `./src/*.ts`, `./src/*/index.ts`, …). That only works because Vite resolves it. Node and esbuild don't move on to the next array entry when a file is missing, and `tsc` accepts the array anyway, so `ci:types` won't catch it. Don't copy it into the services.
 - Vite and Vitest resolve these mappings natively, using the importing file's nearest `package.json`. That covers service-api source loaded from service-emblem's tests too, so don't add custom `#` resolver plugins or aliases to Vitest configs.
 
 ## Package Boundaries
@@ -81,7 +89,7 @@ Architectural rules enforced across the monorepo:
 
 - `app` packages (`gw2w2w`) — nothing may import them
 - `service` packages (`service-api`, `service-emblem`) — cannot import `app` packages
-- `library` packages (`emblem-renderer`, `utils`) — cannot import `app` packages
+- `library` packages (`cloudflare-resources`, `emblem-renderer`, `utils`) — cannot import `app` packages
 
 Do not suppress boundary violations — fix the dependency or the package tag.
 
@@ -161,10 +169,10 @@ Static GW2 game data (colors, objectives, abilities, ranks, upgrades, emblem lay
 **To test locally:**
 
 ```
-curl "http://localhost:8788/__scheduled?cron=*/15+*+*+*+*"
+curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 ```
 
-(Requires `--test-scheduled` flag in wrangler dev — already set in `package.json`)
+(`cf dev` exposes this endpoint by default; `pnpm dev:seed` uses it to bootstrap MatchupPoller.)
 
 ### Cache Namespace Versioning
 

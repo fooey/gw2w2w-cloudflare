@@ -40,23 +40,32 @@ function indentContinuation(text, indent) {
   return text.replaceAll('\n', `\n${' '.repeat(indent)}`);
 }
 
+function invocationSubject(metadata, workers) {
+  switch (workers.eventType) {
+    case 'fetch': {
+      return metadata.message; // "GET https://host/path"
+    }
+    case 'scheduled': {
+      return `cron ${metadata.message}`;
+    }
+    case 'alarm': {
+      return `alarm ${workers.entrypoint ?? ''}`;
+    }
+    default: {
+      return `${workers.eventType} ${metadata.message ?? ''}`;
+    }
+  }
+}
+
+function invocationResult(metadata, workers) {
+  if (workers.outcome !== 'ok') return styleText(OUTCOME_STYLES[workers.outcome] ?? 'red', workers.outcome);
+  if (metadata.statusCode === undefined) return styleText('green', 'ok');
+  return styleText(statusStyle(metadata.statusCode), String(metadata.statusCode));
+}
+
 function formatInvocation(metadata, workers) {
-  const subject =
-    workers.eventType === 'fetch'
-      ? metadata.message // "GET https://host/path"
-      : workers.eventType === 'scheduled'
-        ? `cron ${metadata.message}`
-        : workers.eventType === 'alarm'
-          ? `alarm ${workers.entrypoint ?? ''}`
-          : `${workers.eventType} ${metadata.message ?? ''}`;
-
-  const result =
-    workers.outcome === 'ok'
-      ? metadata.statusCode === undefined
-        ? styleText('green', 'ok')
-        : styleText(statusStyle(metadata.statusCode), String(metadata.statusCode))
-      : styleText(OUTCOME_STYLES[workers.outcome] ?? 'red', workers.outcome);
-
+  const subject = invocationSubject(metadata, workers);
+  const result = invocationResult(metadata, workers);
   const timing = styleText('dim', `${workers.wallTimeMs}ms cpu ${workers.cpuTimeMs}ms`);
   return `${styleText('bold', subject.trim())} ${result} ${timing}`;
 }
@@ -71,7 +80,7 @@ function formatConsole(metadata, prefixWidth) {
       ? `\n${' '.repeat(prefixWidth + 6)}${indentContinuation(metadata.error, prefixWidth + 6)}`
       : '';
   const style = LEVEL_STYLES[level];
-  return `${style ? styleText(style, label) : label} ${message}${error}`;
+  return `${style === undefined ? label : styleText(style, label)} ${message}${error}`;
 }
 
 function formatEvent(event) {
@@ -79,7 +88,7 @@ function formatEvent(event) {
   const prefix = `${formatTime(event.timestamp)} ${(metadata.requestId ?? '').slice(0, 6).padEnd(6)}`;
   const body =
     metadata.type === 'cf-worker-event' ? formatInvocation(metadata, workers) : formatConsole(metadata, prefix.length);
-  const truncated = workers.truncated ? styleText('dim', ' (truncated)') : '';
+  const truncated = workers.truncated === true ? styleText('dim', ' (truncated)') : '';
   return `${styleText('dim', prefix)} ${body}${truncated}`;
 }
 
@@ -89,8 +98,8 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   try {
     event = JSON.parse(line);
   } catch {
-    console.log(line);
+    console.info(line);
     continue;
   }
-  console.log(formatEvent(event));
+  console.info(formatEvent(event));
 }

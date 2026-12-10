@@ -13,8 +13,9 @@
     "noImplicitOverride": true,
     "noUncheckedSideEffectImports": true,
 
-    /* Workers runtime types come from cloudflare-env.d.ts, so @cloudflare/workers-types is
-       deliberately absent here — listing both duplicates every global. */
+    /* Workers runtime types and the Env bindings come from .cloudflare/types (generated from
+       cloudflare.config.ts by `cf workers types`, run by the `typegen` task), so
+       @cloudflare/workers-types is deliberately absent here — listing both duplicates every global. */
     "types": ["node", "vite/client"],
 
     /* React Router generates per-route `./+types/*` modules into .react-router/types */
@@ -24,6 +25,6 @@
     "jsx": "react-jsx",
     "noEmit": true
   },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.mts", ".react-router/types/**/*", "workers/**/*", "cloudflare-env.d.ts"],
+  "include": ["**/*.ts", "**/*.tsx", "**/*.mts", ".react-router/types/**/*", "workers/**/*", ".cloudflare/types"],
   "exclude": ["node_modules"]
 }

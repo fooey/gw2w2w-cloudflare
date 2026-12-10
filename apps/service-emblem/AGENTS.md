@@ -5,7 +5,7 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 ## WASM (Photon)
 
 - `@cf-wasm/photon` provides the WASM image compositing runtime
-- WASM modules are handled by the `**/*.wasm → CompiledWasm` rule in `wrangler.toml`
+- Photon's Workers entry imports its `.wasm` directly, and the Cloudflare Vite plugin (behind `cf build` / `cf dev`) emits it as a separate compiled-WASM module — no build rule needed. After upgrading Photon or the plugin, check `cf build` still lists a `photon_rs_bg-*.wasm` asset with `"type": "wasm"` in `.cloudflare/output/v1/workers/default/worker.config.json`
 - In tests, Photon is stubbed via `__mocks__/cf-wasm-photon.ts` — update the mock if the Photon API surface changes
 
 ## Emblem Rendering Order

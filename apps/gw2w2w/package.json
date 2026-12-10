@@ -14,18 +14,17 @@
   },
   "scripts": {
     "dev": "react-router dev",
-    "build": "react-router typegen && tsc --noEmit --checkers 4 && react-router build",
+    "build": "pnpm run typegen && tsc --noEmit --checkers 4 && react-router build",
+    "predeploy": "node ../../scripts/predeploy.mjs",
+    "deploy": "cf deploy --prebuilt --no-provision",
     "lint": "oxlint .",
     "check-types": "tsc --noEmit --checkers 4",
     "format": "oxfmt --config ../../oxfmt.json .",
     "ts:clean": "tsc --build --clean",
     "preview": "react-router build && vite preview",
-    "deploy": "react-router build && wrangler deploy",
-    "upload": "react-router build && wrangler deploy --dry-run",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts && react-router typegen",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typegen": "react-router typegen"
+    "typegen": "react-router typegen && cf workers types"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",
@@ -53,9 +52,10 @@
   },
   "devDependencies": {
     "@acusti/vite-plugin-react-compiler": "^0.5.0",
-    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@react-router/dev": "^8.5.4",
+    "@repo/cloudflare-resources": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@repo/vitest-config": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
@@ -63,11 +63,11 @@
     "@types/node": "catalog:",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "cf": "catalog:",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.3",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   }
 }

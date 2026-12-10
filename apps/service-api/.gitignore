@@ -8,9 +8,11 @@ node_modules
 dist
 build
 
-# Cloudflare / Wrangler
+# Cloudflare: cf CLI build output, generated types and local dev state; local secrets
+.cloudflare/
+.dev.vars*
+# Left behind by wrangler, which this app no longer uses
 .wrangler
-.dev.vars
 
 # Logs
 npm-debug.log*
