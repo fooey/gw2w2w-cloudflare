@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Emblem } from '@repo/service-api/types';
 
@@ -12,7 +12,22 @@ interface TextureCacheManagerProps {
   children: React.ReactNode;
 }
 
+function subscribeToNothing() {
+  return () => {
+    // The hydrated value never changes, so there's nothing to unsubscribe from.
+  };
+}
+
 export function TextureCacheManager({ backgrounds, foregrounds, children }: TextureCacheManagerProps) {
+  // Whether textures are cached is only known in the browser (a localStorage mark), so the server
+  // and the hydration render both show a neutral spinner: rendering 'needed' or 'ready' there made
+  // returning users' first client render differ from the server HTML (a hydration error). React
+  // re-renders with `true` straight after hydration; client-side navigation skips the spinner.
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
   const [cacheState, setCacheState] = useState<CacheState>(() => (isTextureCacheMarked() ? 'ready' : 'needed'));
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const downloadingRef = useRef(false);
@@ -42,6 +57,14 @@ export function TextureCacheManager({ backgrounds, foregrounds, children }: Text
   async function handleClearCache() {
     await clearTextureCache();
     setCacheState('needed');
+  }
+
+  if (!hydrated) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="size-6 animate-spin rounded-full border-2 border-gray-300 border-t-indigo-500" />
+      </div>
+    );
   }
 
   if (cacheState === 'needed' || cacheState === 'downloading') {
