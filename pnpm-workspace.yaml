@@ -20,27 +20,28 @@ allowBuilds:
   workerd: true
 
 overrides:
-  # Both are upper-bounded for the same reason as the nanoid entry below: an open-ended floor also
-  # matches the next major and would drag the Vite/Tailwind toolchain across it on the next update.
-  postcss: '>=8.5.23 <9' # GHSA-qx2v-qp2m-jg93 + follow-up advisory — floors transitive postcss (Vite) above the vulnerable range
-  # esbuild is 0.x, so every *minor* is a breaking release — the bound is per-minor, not per-major.
+  # Upper-bounded for the same reason as the nanoid entry below: an open-ended floor also matches the
+  # next release line and would drag the Vite toolchain across it on the next update. esbuild is 0.x,
+  # so every *minor* is a breaking release — the bound is per-minor, not per-major.
   esbuild: '>=0.28.1 <0.29' # GHSA-67mh-4wv8-2f99 — floors transitive esbuild (Vite toolchain) above the vulnerable range
   # GHSA-28wg-ghj8-5hjv — @scalar/types pins a vulnerable nanoid 5.x. Bounded to the 5 line on
   # purpose: an open-ended `>=5.1.16` would also match 6.x and drag other consumers across a major.
-  # postcss needs no entry; the floor above pulls a release that already requires a patched nanoid.
+  # postcss's own nanoid 3.x dependency is already patched.
   nanoid@^5.0.0: '^5.1.16'
+  # The `postcss` override (GHSA-qx2v-qp2m-jg93) was dropped once Vite >=8.4 required postcss ^8.5.34
+  # itself; the override had started holding postcss below Vite's own floor.
   # `qs` and `form-data` overrides were dropped with @opennextjs/*; neither package is in the tree any more.
-  # `shell-quote` needs no override: concurrently >=10.0.5 already depends on a patched 1.9.0.
+  # `shell-quote` needs no override: concurrently >=10.1.0 pins a patched 1.12.0 (1.9.0, pinned by 10.0.5, is not).
 
 catalog:
-  '@cloudflare/workers-types': '^5.20260710.1'
+  '@cloudflare/workers-types': '^5.20261208.1'
   '@js-temporal/polyfill': '^0.5.1'
   '@types/lodash-es': '^4.17.12'
   '@types/node': '^26.1.1'
-  hono: '^4.13.7'
+  hono: '^4.13.24'
   'lodash-es': '^4.18.1'
   typescript: '^7.0.2'
-  vite: '^8.2.2'
-  vitest: '^5.0.0'
-  wrangler: '^4.129.0'
-  zod: '^4.4.3'
+  vite: '^8.4.2'
+  vitest: '^5.1.2'
+  wrangler: '^4.173.1'
+  zod: '^4.6.7'

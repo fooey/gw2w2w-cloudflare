@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "concurrently": "^10.0.5",
+    "concurrently": "^10.1.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.81.0",
     "oxlint-tsgolint": "^7.0.2001",
