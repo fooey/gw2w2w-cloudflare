@@ -110,7 +110,9 @@ const worker = {
       }
       // Ensure the MatchupPoller DO is awake. The DO schedules its own alarm loop;
       // this fetch is only needed if the DO has been evicted and the alarm has lapsed.
-      ctx.waitUntil(env.MATCHUP_POLLER.getByName('global').fetch('https://internal/poller'));
+      // Waking it is the constructor's job, so any request does; /status is a handled,
+      // side-effect-free path, so the ping logs a 200 instead of a 404 every 15 minutes.
+      ctx.waitUntil(env.MATCHUP_POLLER.getByName('global').fetch('https://internal/status'));
       return;
     }
 
