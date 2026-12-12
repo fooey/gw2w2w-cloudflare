@@ -7,6 +7,7 @@ describe('withJitter', () => {
     const ttl = 1000;
     for (let i = 0; i < 50; i++) {
       const result = withJitter(ttl);
+
       expect(result).toBeGreaterThanOrEqual(900);
       expect(result).toBeLessThanOrEqual(1100);
     }
@@ -15,6 +16,7 @@ describe('withJitter', () => {
   it('supports a custom jitter factor', () => {
     const ttl = 1000;
     const result = withJitter(ttl, 0.5);
+
     expect(result).toBeGreaterThanOrEqual(500);
     expect(result).toBeLessThanOrEqual(1500);
   });

@@ -27,7 +27,9 @@ describe('ObjectiveDialogHeader', () => {
 
     expect(screen.getByText('Bravost Redoubt')).toBeDefined();
     expect(screen.getByRole('img', { name: 'Example Guild' })).toBeDefined();
+
     const link = screen.getByRole('link', { name: '[EG] Example Guild' });
+
     expect(link.getAttribute('href')).toBe('/guilds/Example%20Guild');
     expect(screen.queryByText('Unclaimed')).toBeNull();
   });

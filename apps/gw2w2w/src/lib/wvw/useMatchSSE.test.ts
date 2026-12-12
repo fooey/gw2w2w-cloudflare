@@ -39,6 +39,7 @@ describe('mergeInitialHistory', () => {
     ];
 
     const merged = mergeInitialHistory(live, history, 'fallback');
+
     expect(merged.map((e) => e.id)).toStrictEqual([100, 99]);
   });
 
@@ -47,6 +48,7 @@ describe('mergeInitialHistory', () => {
     const history = [makeEvent({ id: 99, at: null as unknown as string })];
 
     const merged = mergeInitialHistory(live, history, '2026-06-22T05:00:00.000Z');
+
     expect(merged[0]?.at).toBe('2026-06-22T05:00:00.000Z');
   });
 });

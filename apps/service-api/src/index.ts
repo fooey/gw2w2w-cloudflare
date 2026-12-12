@@ -90,6 +90,7 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
     return c.json(payload, payload.statusCode);
   });
 
+// eslint-disable-next-line typescript/no-unsafe-class-instance-assignment -- `app` is the `new Hono()` instance; Hono's chained builder methods return that same object, which this rule can't see through.
 app.route('', createOpenAPIRoutes(app));
 
 export type ServiceApiAppType = typeof app;

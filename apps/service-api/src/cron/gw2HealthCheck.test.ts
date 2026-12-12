@@ -94,6 +94,7 @@ describe('checkGw2Health', () => {
     await checkGw2Health(env as never);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
     const calls = fetchMock.mock.calls as [string, RequestInit][];
     const directCall = calls.find(([url]) => new URL(url).hostname === 'api.guildwars2.com');
     const proxyCall = calls.find(([url]) => new URL(url).hostname === 'czt-proxy.gw2w2w.com');
