@@ -1,5 +1,19 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./packages/oxlint-config/base.json"],
-  "ignorePatterns": ["**/dist/**", "**/.react-router/**", "**/out/**", "**/build/**", "**/cloudflare-env.d.ts"]
+  "ignorePatterns": ["**/dist/**", "**/.react-router/**", "**/out/**", "**/build/**", "**/.cloudflare/**"],
+  "overrides": [
+    {
+      // Plain Node scripts outside any tsconfig, so the type-aware rules see every Node API as an
+      // unresolved `error` type. Same override as apps/service-api/.oxlintrc.json.
+      "files": ["scripts/**/*.mjs"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    }
+  ]
 }

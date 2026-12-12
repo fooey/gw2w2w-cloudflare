@@ -1,5 +1,5 @@
 {
-  "$schema": "https://v2-10-12.turborepo.dev/schema.json",
+  "$schema": "https://v2-11-14.turborepo.dev/schema.json",
   "ui": "tui",
   "globalEnv": ["CI", "NODE_ENV"],
   "boundaries": {
@@ -26,10 +26,15 @@
       "dependsOn": ["^build"],
       "env": ["CF_PAGES_COMMIT_SHA"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["build/**", "dist/**"]
+      "outputs": ["build/**", "dist/**", ".cloudflare/output/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
+    },
+    // The root's own Node scripts (scripts/*.mjs) belong to no workspace package, so no package's
+    // `lint` task covers them. `pnpm lint` runs this alongside `lint`.
+    "//#lint:scripts": {
+      "inputs": ["scripts/**", ".oxlintrc.json", "packages/oxlint-config/**"]
     },
     "ts:clean": {
       "dependsOn": ["^ts:clean"]
@@ -49,7 +54,7 @@
       "dependsOn": ["transit"]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "src/**/*.{ts,tsx}", "vitest.config.*", "wrangler.toml"]
+      "inputs": ["$TURBO_DEFAULT$", "src/**/*.{ts,tsx}", "vitest.config.*", "cloudflare.config.ts"]
     },
     "test:watch": {
       "cache": false,

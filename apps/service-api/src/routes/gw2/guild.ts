@@ -4,12 +4,12 @@ import { z } from 'zod';
 
 import { isEmpty } from '@repo/utils';
 
-import type { CloudflareEnv, ErrorPayload } from '#index.ts';
-import { withCacheJson } from '#lib/cache-providers/cf-cache.ts';
-import { CACHE_TTL } from '#lib/resources/constants.ts';
-import { getGuild, searchGuild } from '#lib/resources/guild.ts';
-import { getGuildUpgrades, GuildUpgradeSchema } from '#lib/resources/guild/upgrades.ts';
-import { GuildSchema } from '#lib/types/Guild.ts';
+import type { CloudflareEnv, ErrorPayload } from '#index';
+import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { CACHE_TTL } from '#lib/resources/constants';
+import { getGuild, searchGuild } from '#lib/resources/guild';
+import { getGuildUpgrades, GuildUpgradeSchema } from '#lib/resources/guild/upgrades';
+import { GuildSchema } from '#lib/types/Guild';
 
 export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
   .get(

@@ -1,8 +1,8 @@
-import type { CloudflareEnv } from '#index.ts';
-import type { Color } from '#lib/types/index.ts';
-import { createCacheProviders } from '#lib/cache-providers/index.ts';
-import { apiFetch } from '#lib/resources/api.ts';
-import { CACHE_TTL } from '#lib/resources/constants.ts';
+import type { CloudflareEnv } from '#index';
+import type { Color } from '#lib/types/index';
+import { createCacheProviders } from '#lib/cache-providers/index';
+import { apiFetch } from '#lib/resources/api';
+import { CACHE_TTL } from '#lib/resources/constants';
 
 import { withFilteredObjectCache } from './cache-wrapper';
 

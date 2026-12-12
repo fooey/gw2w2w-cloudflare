@@ -8,7 +8,7 @@ import type { Color, Emblem, Guild } from '@repo/service-api/types';
 import { DEFAULT_EMBLEM_SIZE, renderEmblem, resizeEmblemImage } from '@repo/emblem-renderer';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
-import type { CloudflareEnv } from '#index.ts';
+import type { CloudflareEnv } from '#index';
 
 export type ApiClient = ReturnType<typeof hc<ServiceApiAppType>>;
 

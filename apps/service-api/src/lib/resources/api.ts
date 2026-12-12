@@ -1,7 +1,7 @@
 import { isEmpty, isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
-import { gw2Fetch } from '#lib/resources/gw2Fetch.ts';
+import type { CloudflareEnv } from '#index';
+import { gw2Fetch } from '#lib/resources/gw2Fetch';
 
 export class GW2RateLimitError extends Error {
   public retryAfterMs: number;

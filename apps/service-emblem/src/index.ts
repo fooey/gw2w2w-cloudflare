@@ -8,7 +8,7 @@ import { secureHeaders } from 'hono/secure-headers';
 
 import { allowedCsrf, allowedOrigin } from '@repo/utils/routing/security';
 
-import { serviceEmblemRoute } from '#routes/emblem.ts';
+import { serviceEmblemRoute } from '#routes/emblem';
 
 export interface ErrorPayload {
   message: string;

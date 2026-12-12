@@ -55,12 +55,13 @@ graph TD
 
 ### Packages
 
-| Package                                                            | Description                                                                                                                                                                      |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md) | Shared emblem rendering logic. `index.ts` — server-side (Photon WASM, Workers-only). `pixels.ts` — pure platform-independent compositing loop shared by both server and browser. |
-| [`packages/utils`](./packages/utils/README.md)                     | Shared routing, validation, and string utilities                                                                                                                                 |
-| `packages/oxlint-config`                                           | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                           |
-| `packages/typescript-config`                                       | Shared TypeScript configuration                                                                                                                                                  |
+| Package                                                                      | Description                                                                                                                                                                      |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/cloudflare-resources`](./packages/cloudflare-resources/README.md) | Static Cloudflare resource IDs (D1, KV, R2) and the GW2 API base URL, shared by the three `cloudflare.config.ts` files and the dev scripts                                       |
+| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md)           | Shared emblem rendering logic. `index.ts` — server-side (Photon WASM, Workers-only). `pixels.ts` — pure platform-independent compositing loop shared by both server and browser. |
+| [`packages/utils`](./packages/utils/README.md)                               | Shared routing, validation, and string utilities                                                                                                                                 |
+| `packages/oxlint-config`                                                     | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                           |
+| `packages/typescript-config`                                                 | Shared TypeScript configuration                                                                                                                                                  |
 
 ### Rendering Engine
 
@@ -154,7 +155,7 @@ Every R2 and KV write adds ±10% random jitter to its expiry time. Without this,
 Cloudflare Workers enforce a **50ms CPU time limit**. The WASM-based pixel compositing loop processes all layers in a single pass over a `Uint32Array` buffer — no intermediate `ImageData` allocations, no per-pixel branch on layer count. On a three-layer emblem at 256×256px this fits well within the budget even in a cold isolate.
 
 **Placement hints near the upstream API**
-`service-api` sets `placement.hostname = "api.guildwars2.com"` in its `wrangler.toml`. Cloudflare uses HTTP HEAD probes to locate the GW2 API and routes all Worker invocations to the nearest PoP. For the cold-cache path (500-guild fan-out), this cuts per-round-trip latency from ~200ms (cross-continent) to ~5–10ms, reducing total cold fill time by over 10×.
+`service-api` sets `placement.hostname: "api.guildwars2.com"` in its `cloudflare.config.ts`. Cloudflare uses HTTP HEAD probes to locate the GW2 API and routes all Worker invocations to the nearest PoP. For the cold-cache path (500-guild fan-out), this cuts per-round-trip latency from ~200ms (cross-continent) to ~5–10ms, reducing total cold fill time by over 10×.
 
 **Texture proxy route in the frontend app**
 `GET /api/texture?url=<encoded-gw2-render-url>` serves texture PNGs for the browser designer. It reads from the same `EMBLEM_ASSETS` R2 bucket bound to the frontend Worker, so the cache is shared with `service-emblem` — any texture pre-warmed by a guild emblem render is instantly available to the designer. The route validates that the `url` parameter is strictly a `render.guildwars2.com` path before fetching, preventing open-proxy abuse.
@@ -198,6 +199,7 @@ Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` 
 
 ### Tooling
 
+- **[Cloudflare CLI (`cf`)](https://developers.cloudflare.com/cf/)** — Dev, build and deploy for Workers configured in `cloudflare.config.ts` — all three apps, which replaced Wrangler and `wrangler.toml` — plus the `pnpm tail` and `pnpm db:query` ops scripts.
 - **[Turborepo](https://turbo.build/)** — Monorepo build system with intelligent task caching. Ensures only affected packages rebuild on change.
 - **[pnpm](https://pnpm.io/)** — Package manager. Uses a content-addressable store and hard links to avoid duplicating packages on disk, making installs significantly faster and lighter than npm or yarn, especially in a monorepo.
 - **[TypeScript](https://www.typescriptlang.org/)** — Used across all apps and packages with strict shared configs via `packages/typescript-config`. TypeScript 7's native Go compiler ships as the standard `tsc` (~3.4× faster than the old JS-based compiler on this codebase).
@@ -207,11 +209,11 @@ Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` 
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 26+
+- [Node.js](https://nodejs.org/) 26.12+ (`.nvmrc` pins the exact version)
 - [pnpm](https://pnpm.io/) (via `corepack enable` — Node 26 no longer bundles Corepack, so run `npm install -g corepack` first)
 - A [GW2 API key](https://account.arena.net/applications)
 
-A Cloudflare account is **not** required for local development — wrangler simulates KV, R2, D1, and Durable Objects locally. It is only needed to deploy to production.
+A Cloudflare account is **not** required for local development — the local runtime behind `cf dev` simulates KV, R2, D1, and Durable Objects. It is only needed for the remote ops scripts (`pnpm tail`, `pnpm db:query`, `pnpm db:replicate`); deploys run in Cloudflare Workers Builds, never locally.
 
 ### Steps
 
@@ -220,24 +222,26 @@ A Cloudflare account is **not** required for local development — wrangler simu
 3. Install dependencies: `pnpm install`
 4. Run the one-time setup script: `pnpm setup:dev`
    - Scaffolds `apps/service-api/.dev.vars` with a `GW2_API_KEY` placeholder
-   - Applies D1 migrations to the local wrangler simulation database
+   - Applies D1 migrations to the local D1 database (`apps/service-api/.cloudflare/state`)
 5. Fill in your GW2 API key in `apps/service-api/.dev.vars` — get one at [account.arena.net/applications](https://account.arena.net/applications)
-6. Authenticate with Cloudflare _(deployment only, not required for local dev)_: `pnpm wrangler:login`
+6. Authenticate with Cloudflare _(only for the remote ops scripts, not required for local dev)_: `pnpm cf:login`, for `pnpm db:query`, `pnpm db:replicate` and `pnpm tail`
 7. Run all services in parallel: `pnpm dev`
 
 `pnpm dev` also runs `dev:seed`, which bootstraps the `MatchupPoller` Durable Object on startup so WvW data is available immediately without waiting for the first cron tick.
 
-The three services will be available at:
+The three services will be available at (all ports are fixed; a busy port fails rather than moving):
 
-- `http://localhost:3000` — React Router frontend (`apps/gw2w2w`)
-- `http://localhost:8787` — service-emblem
-- `http://localhost:8788` — service-api
+| Service                               | URL                     | Worker debugger (inspector) port |
+| ------------------------------------- | ----------------------- | -------------------------------- |
+| React Router frontend (`apps/gw2w2w`) | `http://localhost:3000` | `9229`                           |
+| service-api                           | `http://127.0.0.1:8788` | `9230`                           |
+| service-emblem                        | `http://127.0.0.1:8787` | `9231`                           |
 
 ### Other useful commands
 
 ```sh
 pnpm format        # Oxfmt — format all files
-pnpm lint          # Oxlint across apps + packages
+pnpm lint          # Oxlint across apps, packages and the root scripts/
 pnpm ci:types      # TypeScript type checking (TS7's native compiler — ~3.4× faster than the previous JS-based tsc)
 pnpm ci:boundaries # Enforce package import boundaries
 pnpm test          # Run all unit tests
@@ -255,13 +259,10 @@ Before opening a PR, also run `pnpm ci:audit`. CI checks it too, in its own job,
 
 ### Before you deploy
 
-The Workers require a Cloudflare KV namespace and R2 bucket to exist before first deploy. Create them via the Cloudflare dashboard or `wrangler` CLI, then update the `id` / `bucket_name` values in each app's `wrangler.toml`.
+The Workers require a Cloudflare KV namespace, R2 bucket and D1 database to exist before first deploy. Create them via the Cloudflare dashboard or the `cf` CLI, then update their IDs and names in [`packages/cloudflare-resources/src/index.ts`](./packages/cloudflare-resources/src/index.ts), which all three `cloudflare.config.ts` files read.
 
-### Deploy commands
+### How deploys happen
 
-```sh
-pnpm deploy          # deploy all three workers
-pnpm deploy:api      # deploy service-api only
-pnpm deploy:emblem   # deploy service-emblem only
-pnpm deploy:app      # deploy gw2w2w only
-```
+Deploys are never run locally. Each Worker is connected to this GitHub repository through [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), which builds and deploys it on pushes to `main`. Its deploy command runs the app's `deploy` script (`cf deploy`), which pnpm only starts after the app's `predeploy` script — [`scripts/predeploy.mjs`](./scripts/predeploy.mjs) — confirms it's running in Workers Builds (`WORKERS_CI=1`). Run locally, `pnpm run deploy` refuses and exits.
+
+The build command, root directory and watch paths are per-Worker settings in the Cloudflare dashboard, not in this repository; Node comes from the root `.nvmrc` and pnpm from `packageManager`. Check the Builds settings before merging changes to Node/pnpm versions, the `build`/`deploy` scripts, or `cloudflare.config.ts`.

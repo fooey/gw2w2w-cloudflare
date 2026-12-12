@@ -1,4 +1,0 @@
-# Top-level configuration for the project.
-# See https://developers.cloudflare.com/workers/wrangler/configuration/#environmental-inheritance
-
-compatibility_date = "2026-01-01"

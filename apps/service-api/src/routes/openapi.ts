@@ -2,7 +2,7 @@ import { Scalar } from '@scalar/hono-api-reference';
 import { Hono } from 'hono';
 import { openAPIRouteHandler } from 'hono-openapi';
 
-import type { CloudflareEnv } from '#index.ts';
+import type { CloudflareEnv } from '#index';
 
 const OPENAPI_DESCRIPTION = `
 REST API for **gw2w2w.com**.

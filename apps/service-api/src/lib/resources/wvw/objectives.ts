@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import type { CloudflareEnv } from '#index.ts';
-import { createCacheProviders } from '#lib/cache-providers/index.ts';
-import { apiFetch } from '#lib/resources/api.ts';
-import { withFilteredObjectCache } from '#lib/resources/cache-wrapper.ts';
+import type { CloudflareEnv } from '#index';
+import { createCacheProviders } from '#lib/cache-providers/index';
+import { apiFetch } from '#lib/resources/api';
+import { withFilteredObjectCache } from '#lib/resources/cache-wrapper';
 
 export const WvWObjectiveSchema = z
   .object({

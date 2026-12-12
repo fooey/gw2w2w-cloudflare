@@ -8,7 +8,7 @@ Thanks for your interest in contributing to gw2w2w.com!
 - [pnpm](https://pnpm.io/) — enable via `corepack enable`
 - A [GW2 API key](https://account.arena.net/applications) — the setup script will scaffold a placeholder you'll need to fill in
 
-A Cloudflare account is **not** required for local development. Wrangler simulates KV, R2, D1, and Durable Objects locally in `.wrangler/state/`. A Cloudflare account is only needed to deploy to production or use `pnpm tail`.
+A Cloudflare account is **not** required for local development. The local runtime behind `cf dev` simulates KV, R2, D1, and Durable Objects, keeping its data in each app's `.cloudflare/state/`. A Cloudflare account is only needed for the remote ops scripts (`pnpm tail`, `pnpm db:query`) — deploys run in Cloudflare Workers Builds from GitHub, never locally.
 
 ## Local Development
 
@@ -32,14 +32,14 @@ pnpm setup:dev
 This will:
 
 - Scaffold `apps/service-api/.dev.vars` with a placeholder `GW2_API_KEY` if it doesn't exist
-- Apply D1 migrations to the local wrangler simulation database
+- Apply D1 migrations to the local D1 database (`apps/service-api/.cloudflare/state`)
 
 Get a GW2 API key at [account.arena.net/applications](https://account.arena.net/applications) and fill it in to `apps/service-api/.dev.vars`.
 
-**3. Authenticate with Cloudflare** _(deployment only, not required for local dev)_
+**3. Authenticate with Cloudflare** _(only for the remote ops scripts such as `pnpm tail` and `pnpm db:query`; not required for local dev)_
 
 ```sh
-pnpm wrangler:login
+pnpm cf:login
 ```
 
 ### Running locally
@@ -53,8 +53,10 @@ This starts all three services in parallel and automatically runs `dev:seed`, wh
 The three services start at:
 
 - `http://localhost:3000` — React Router frontend
-- `http://localhost:8787` — service-emblem
-- `http://localhost:8788` — service-api
+- `http://127.0.0.1:8787` — service-emblem
+- `http://127.0.0.1:8788` — service-api
+
+The two services bind IPv4 only, so use `127.0.0.1` rather than `localhost` for them.
 
 ## Before Opening a PR
 
@@ -63,7 +65,7 @@ All of the following must pass locally:
 ```sh
 pnpm format          # auto-fix formatting
 pnpm check-types     # TypeScript across all packages
-pnpm lint            # ESLint across all packages
+pnpm lint            # Oxlint across all packages and the root scripts/
 pnpm check-boundaries # package import rules
 ```
 

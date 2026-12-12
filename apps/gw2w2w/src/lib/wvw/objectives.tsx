@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { WvWObjective } from '@repo/service-api/types';
 
-import { getClientApi } from '#lib/api/api.client.ts';
+import { getClientApi } from '#lib/api/api.client';
 import { fetchWvwObjectives } from '#lib/api/gw2/wvw/objectives';
 
 type WvwObjectivesQueryOptions = Partial<

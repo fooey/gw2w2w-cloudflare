@@ -2,8 +2,8 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { isNonEmptyString, withJitter } from '@repo/utils';
 
-import type { CacheProviders } from '#lib/resources/index.ts';
-import { GW2RateLimitError } from '#lib/resources/api.ts';
+import type { CacheProviders } from '#lib/resources/index';
+import { GW2RateLimitError } from '#lib/resources/api';
 
 import { CACHE_TTL, getEnableCacheLogging, NOT_FOUND_CACHE_VALUE } from './constants';
 

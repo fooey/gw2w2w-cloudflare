@@ -9,6 +9,7 @@ import { IMAGE_DIMENSION } from './pixels';
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
+
   if (value === undefined) throw new Error('Expected value to be defined');
   return value;
 }
@@ -55,6 +56,7 @@ describe('resizeEmblemImage', () => {
       IMAGE_DIMENSION,
       IMAGE_DIMENSION,
     );
+
     expect(resizeEmblemImage(image, IMAGE_DIMENSION)).toBe(image);
   });
 
@@ -65,6 +67,7 @@ describe('resizeEmblemImage', () => {
       IMAGE_DIMENSION,
     );
     const resized = resizeEmblemImage(image, 16);
+
     expect(resized).not.toBe(image);
     expect(resized.get_width()).toBe(16);
     expect(resized.get_height()).toBe(16);
@@ -78,6 +81,7 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
+
     expect(result.get_width()).toBe(IMAGE_DIMENSION);
     expect(result.get_height()).toBe(IMAGE_DIMENSION);
     expect(result.get_raw_pixels().every((byte) => byte === 0)).toBe(true);
@@ -92,6 +96,7 @@ describe('renderEmblemLayers', () => {
       fg2RGB: [0, 0, 0],
     });
     const raw = result.get_raw_pixels();
+
     expect(readAlpha(raw, 2, 0, 0)).toBe(10);
     expect(readAlpha(raw, 2, 1, 0)).toBe(20);
     expect(readAlpha(raw, 2, 0, 1)).toBe(30);
@@ -108,6 +113,7 @@ describe('renderEmblemLayers', () => {
       fg2RGB: [0, 0, 0],
     });
     const raw = result.get_raw_pixels();
+
     expect(readAlpha(raw, 2, 0, 0)).toBe(20);
     expect(readAlpha(raw, 2, 1, 0)).toBe(10);
     expect(readAlpha(raw, 2, 0, 1)).toBe(40);
@@ -123,6 +129,7 @@ describe('renderEmblemLayers', () => {
       fg2RGB: [0, 0, 0],
     });
     const raw = result.get_raw_pixels();
+
     expect(readAlpha(raw, 2, 0, 0)).toBe(30);
     expect(readAlpha(raw, 2, 1, 0)).toBe(40);
     expect(readAlpha(raw, 2, 0, 1)).toBe(10);
@@ -138,6 +145,7 @@ describe('renderEmblemLayers', () => {
       fg2RGB: [0, 0, 0],
     });
     const raw = result.get_raw_pixels();
+
     expect(readAlpha(raw, 2, 0, 0)).toBe(40);
     expect(readAlpha(raw, 2, 1, 0)).toBe(30);
     expect(readAlpha(raw, 2, 0, 1)).toBe(20);
@@ -159,6 +167,7 @@ describe('renderEmblemLayers', () => {
       fg2RGB: [0, 0, 0],
     });
     const raw = result.get_raw_pixels();
+
     // The opaque marker should have moved from top-left to top-right.
     expect(readPixel(raw, 2, 1, 0)).toStrictEqual([200, 150, 100]);
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([10, 20, 30]);
@@ -170,6 +179,7 @@ describe('renderEmblemLayers', () => {
 describe('renderEmblem', () => {
   it('throws NoEmblemData when the guild has no emblem configured', () => {
     const noEmblem: Guild['emblem'] = undefined;
+
     expect(() => renderEmblem(noEmblem, [], null, null, null)).toThrow('NoEmblemData');
   });
 
@@ -184,6 +194,7 @@ describe('renderEmblem', () => {
 
     const result = renderEmblem(emblem, colors, bgBuf, null, null);
     const raw = result.get_raw_pixels();
+
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([9, 8, 7]);
   });
 
@@ -200,6 +211,7 @@ describe('renderEmblem', () => {
 
     const result = renderEmblem(emblem, colors, bgBuf, fg1Buf, null);
     const raw = result.get_raw_pixels();
+
     // fg1 is fully opaque everywhere, so it fully covers the mapped background color.
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([200, 150, 100]);
   });
@@ -214,6 +226,7 @@ describe('renderEmblem', () => {
 
     const result = renderEmblem(emblem, [], bgBuf, null, null);
     const raw = result.get_raw_pixels();
+
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([255, 0, 0]);
   });
 });

@@ -3,10 +3,10 @@ import { describeRoute } from 'hono-openapi';
 
 import { isEmpty, isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
-import { getGw2Health } from '#lib/resources/gw2Fetch.ts';
-import { getMatchupPollerHealth } from '#lib/resources/matchupPollerHealth.ts';
-import { MATCH_ID_RE } from '#lib/resources/wvw/matches.ts';
+import type { CloudflareEnv } from '#index';
+import { getGw2Health } from '#lib/resources/gw2Fetch';
+import { getMatchupPollerHealth } from '#lib/resources/matchupPollerHealth';
+import { MATCH_ID_RE } from '#lib/resources/wvw/matches';
 
 export const apiWvwStreamRoute = new Hono<{ Bindings: CloudflareEnv }>()
   .get(

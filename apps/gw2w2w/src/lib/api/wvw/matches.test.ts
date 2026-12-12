@@ -13,6 +13,7 @@ describe('interpretErrorStatus', () => {
 
   it('treats 503 with a valid Retry-After as unavailable, preserving the seconds', () => {
     const headers = new Headers({ 'Retry-After': '5' });
+
     expect(interpretErrorStatus(503, headers)).toStrictEqual({ status: 'unavailable', retryAfterSeconds: 5 });
   });
 
@@ -22,6 +23,7 @@ describe('interpretErrorStatus', () => {
 
   it('treats 503 with an unparseable Retry-After as unavailable with a null retry hint', () => {
     const headers = new Headers({ 'Retry-After': 'not-a-number' });
+
     expect(interpretErrorStatus(503, headers)).toStrictEqual({ status: 'unavailable', retryAfterSeconds: null });
   });
 

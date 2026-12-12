@@ -118,6 +118,7 @@ describe('ObjectiveDialogTierProgress', () => {
     );
 
     const etas = screen.getAllByText(/^ETA /u);
+
     expect(etas).toHaveLength(1);
     expect(etas[0]?.textContent).toBe('ETA ~40m');
   });

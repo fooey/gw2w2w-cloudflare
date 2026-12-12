@@ -6,6 +6,7 @@ import { getFlipsFromFlags, IMAGE_DIMENSION, renderEmblemPixels } from './pixels
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
+
   if (value === undefined) throw new Error('Expected value to be defined');
   return value;
 }
@@ -64,6 +65,7 @@ describe('renderEmblemPixels', () => {
       fg1RGB: [0, 255, 0],
       fg2RGB: [0, 0, 255],
     });
+
     expect(result.width).toBe(IMAGE_DIMENSION);
     expect(result.height).toBe(IMAGE_DIMENSION);
     expect(result.data).toHaveLength(IMAGE_DIMENSION * IMAGE_DIMENSION * 4);
@@ -91,6 +93,7 @@ describe('renderEmblemPixels', () => {
     const r = pixel & 0xff;
     const g = (pixel >> 8) & 0xff;
     const b = (pixel >> 16) & 0xff;
+
     expect(r).toBe(0);
     expect(g).toBe(128);
     expect(b).toBe(255);

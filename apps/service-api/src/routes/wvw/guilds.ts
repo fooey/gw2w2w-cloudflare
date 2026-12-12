@@ -6,9 +6,9 @@ import { z } from 'zod';
 
 import { isPresent } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
-import { getDb } from '#db/index.ts';
-import { events } from '#db/schema.ts';
+import type { CloudflareEnv } from '#index';
+import { getDb } from '#db/index';
+import { events } from '#db/schema';
 
 export interface GuildActivityRow {
   guild_id: string;

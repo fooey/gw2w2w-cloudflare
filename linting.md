@@ -11,8 +11,8 @@ This repository uses OXC as the primary lint and format toolchain.
 
 ## Command Surface
 
-- `pnpm lint` -> `turbo run lint --log-order stream` (type-aware by default)
-- `pnpm lint:watch` -> `turbo watch lint` (continuous reruns on file changes)
+- `pnpm lint` -> `turbo run lint lint:scripts --log-order stream` (type-aware by default). `lint` runs in each package; `lint:scripts` is a root task (`//#lint:scripts` in `turbo.json`) that lints the root `scripts/` folder, which belongs to no package. Root `.oxlintrc.json` turns the type-aware `no-unsafe-*` rules off for those `.mjs` files, since no tsconfig covers them.
+- `pnpm lint:watch` -> `turbo watch lint lint:scripts` (continuous reruns on file changes)
 - `pnpm format` -> `oxfmt --config oxfmt.json .`
 - `pnpm ci:all` -> `ci:format && ci:lint && ci:types && ci:boundaries && ci:test` (`ci:audit` is separate — see AGENTS.md's "Preparing a PR")
 - `pnpm ci:all:quiet` -> same pipeline, with `--output-logs=errors-only` on the turbo-driven steps

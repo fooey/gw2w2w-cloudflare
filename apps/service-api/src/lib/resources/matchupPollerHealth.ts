@@ -1,6 +1,6 @@
 import { isNonEmptyString } from '@repo/utils';
 
-import type { CloudflareEnv } from '#index.ts';
+import type { CloudflareEnv } from '#index';
 
 // Longer than MatchupPoller's own 20s alarm cadence so a single delayed/missed tick doesn't get
 // flagged stale before the poller has had a fair chance to catch up — matches the threshold
@@ -55,8 +55,7 @@ export async function getMatchupPollerHealth(env: CloudflareEnv): Promise<Matchu
   if (response.ok) {
     try {
       // The DO's own /status handler builds this shape — trusted, not external input.
-      // eslint-disable-next-line typescript/no-unsafe-type-assertion
-      pollerStatus = (await response.json()) as MatchupPollerStatus;
+      pollerStatus = await response.json<MatchupPollerStatus>();
     } catch {
       pollerStatus = null;
     }

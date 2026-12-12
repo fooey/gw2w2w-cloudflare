@@ -2,7 +2,7 @@ import { hc } from 'hono/client';
 
 import type { ServiceApiAppType } from '@repo/service-api';
 
-import { GW2W2W_API_BASE } from '#lib/api/constants.ts';
+import { GW2W2W_API_BASE } from '#lib/api/constants';
 
 /** The Hono RPC client type shared by server and client API layers */
 export type ServiceApiClient = ReturnType<typeof getClientApi>;

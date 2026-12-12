@@ -8,17 +8,20 @@ describe('getEtaDisplay', () => {
   it('returns an "~Xh Ym" estimate when the ETA is an hour or more away', () => {
     // 1 hour elapsed, 50/100 yaks delivered → 50 yaks remaining at the same rate → another 1h.
     const lastFlipped = '2026-06-22T11:00:00.000Z';
+
     expect(getEtaDisplay(100, 50, lastFlipped, now)).toBe('~1h 0m');
   });
 
   it('returns an "~Xm" estimate (no hours) when the ETA is under an hour away', () => {
     // 1 hour elapsed, 90/100 yaks delivered → 10 remaining at the same rate → ~7 minutes.
     const lastFlipped = '2026-06-22T11:00:00.000Z';
+
     expect(getEtaDisplay(100, 90, lastFlipped, now)).toBe('~7m');
   });
 
   it('returns null when now is nil', () => {
     const lastFlipped = '2026-06-22T11:00:00.000Z';
+
     expect(getEtaDisplay(100, 50, lastFlipped, null)).toBeNull();
     // eslint-disable-next-line unicorn/no-useless-undefined -- deliberately testing undefined, not just null
     expect(getEtaDisplay(100, 50, lastFlipped, undefined)).toBeNull();
@@ -31,17 +34,20 @@ describe('getEtaDisplay', () => {
 
   it('returns null when no yaks have been delivered yet', () => {
     const lastFlipped = '2026-06-22T11:00:00.000Z';
+
     expect(getEtaDisplay(100, 0, lastFlipped, now)).toBeNull();
   });
 
   it('returns null when the tier requirement is already met or exceeded', () => {
     const lastFlipped = '2026-06-22T11:00:00.000Z';
+
     expect(getEtaDisplay(100, 100, lastFlipped, now)).toBeNull();
     expect(getEtaDisplay(100, 110, lastFlipped, now)).toBeNull();
   });
 
   it('returns null when no time has elapsed since lastFlipped', () => {
     const lastFlipped = '2026-06-22T12:00:00.000Z';
+
     expect(getEtaDisplay(100, 50, lastFlipped, now)).toBeNull();
   });
 });

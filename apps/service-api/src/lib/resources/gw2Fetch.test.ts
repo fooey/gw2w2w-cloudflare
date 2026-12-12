@@ -34,18 +34,21 @@ afterEach(() => {
 describe('getGw2Health', () => {
   it('reports healthy when no circuit-breaker key is set', async () => {
     const env = createEnv();
+
     await expect(getGw2Health(env as never)).resolves.toStrictEqual({ directHealthy: true, proxyHealthy: true });
   });
 
   it('reports unhealthy when the stored unhealthy-until timestamp is in the future', async () => {
     const future = String(Date.now() + 60_000);
     const env = createEnv({ direct: future, proxy: future });
+
     await expect(getGw2Health(env as never)).resolves.toStrictEqual({ directHealthy: false, proxyHealthy: false });
   });
 
   it('reports healthy again once the stored timestamp is in the past', async () => {
     const past = String(Date.now() - 1000);
     const env = createEnv({ direct: past, proxy: past });
+
     await expect(getGw2Health(env as never)).resolves.toStrictEqual({ directHealthy: true, proxyHealthy: true });
   });
 });
@@ -60,7 +63,9 @@ describe('gw2Fetch', () => {
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
     const [calledUrl] = fetchMock.mock.calls[0] as [URL, RequestInit];
+
     expect(calledUrl.toString()).toBe('https://api.guildwars2.com/v2/build');
   });
 
@@ -74,6 +79,7 @@ describe('gw2Fetch', () => {
     });
 
     const [, directInit] = fetchMock.mock.calls[0] as [URL, RequestInit];
+
     expect(new Headers(directInit.headers).has('X-Proxy-Key')).toBe(false);
   });
 
@@ -91,10 +97,12 @@ describe('gw2Fetch', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     const [directUrl, directInit] = fetchMock.mock.calls[0] as [URL, RequestInit];
+
     expect(directUrl.toString()).toBe('https://api.guildwars2.com/v2/build');
     expect(new Headers(directInit.headers).has('X-Proxy-Key')).toBe(false);
 
     const [proxyUrl, proxyInit] = fetchMock.mock.calls[1] as [URL, RequestInit];
+
     expect(proxyUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
     expect(new Headers(proxyInit.headers).get('X-Proxy-Key')).toBe('test-proxy-key');
   });
@@ -125,7 +133,9 @@ describe('gw2Fetch', () => {
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
     const [proxyUrl] = fetchMock.mock.calls[1] as [URL, RequestInit];
+
     expect(proxyUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
   });
 
@@ -138,7 +148,9 @@ describe('gw2Fetch', () => {
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
     const [calledUrl] = fetchMock.mock.calls[0] as [URL, RequestInit];
+
     expect(calledUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
   });
 
@@ -184,6 +196,7 @@ describe('gw2Fetch', () => {
 
     const [, directInit] = fetchMock.mock.calls[0] as [URL, RequestInit];
     const [, proxyInit] = fetchMock.mock.calls[1] as [URL, RequestInit];
+
     expect(directInit.signal).toBeInstanceOf(AbortSignal);
     expect(proxyInit.signal).toBeInstanceOf(AbortSignal);
     expect(directInit.signal).not.toBe(callerSignal);

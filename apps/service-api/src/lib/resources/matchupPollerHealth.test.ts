@@ -21,12 +21,14 @@ describe('getMatchupPollerHealth', () => {
   it('is healthy when the poller polled recently and has no D1 errors', async () => {
     const env = makeEnv({ lastSuccessfulPollAt: isoAgo(1000), consecutiveD1Errors: 0, lastD1ErrorAt: null });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(false);
   });
 
   it('is stale when the poller has never successfully polled', async () => {
     const env = makeEnv({ lastSuccessfulPollAt: null, consecutiveD1Errors: 0, lastD1ErrorAt: null });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
   });
 
@@ -37,6 +39,7 @@ describe('getMatchupPollerHealth', () => {
       lastD1ErrorAt: null,
     });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
   });
 
@@ -49,6 +52,7 @@ describe('getMatchupPollerHealth', () => {
       lastD1ErrorAt: isoAgo(500),
     });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
   });
 
@@ -59,12 +63,14 @@ describe('getMatchupPollerHealth', () => {
       lastD1ErrorAt: isoAgo(POLL_STALE_THRESHOLD_MS + 1000),
     });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(false);
   });
 
   it('is stale when the DO status fetch returns a non-OK response', async () => {
     const env = makeEnv(null, false);
     const { pollIsStale, pollerStatus } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
     expect(pollerStatus).toBeNull();
   });
@@ -79,6 +85,7 @@ describe('getMatchupPollerHealth', () => {
         }),
       },
     };
+
     await expect(getMatchupPollerHealth(env as never)).resolves.toStrictEqual({
       pollerStatus: null,
       pollIsStale: true,
@@ -90,6 +97,7 @@ describe('getMatchupPollerHealth', () => {
     // NaN is NaN, and NaN comparisons are always false, which would otherwise read as "fresh".
     const env = makeEnv({ lastSuccessfulPollAt: 'not-a-date', consecutiveD1Errors: 0, lastD1ErrorAt: null });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
   });
 
@@ -102,6 +110,7 @@ describe('getMatchupPollerHealth', () => {
       lastD1ErrorAt: 'not-a-date',
     });
     const { pollIsStale } = await getMatchupPollerHealth(env as never);
+
     expect(pollIsStale).toBe(true);
   });
 });

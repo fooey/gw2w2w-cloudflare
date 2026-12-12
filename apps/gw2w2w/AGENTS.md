@@ -27,7 +27,7 @@ Rules specific to `apps/gw2w2w`. The root [AGENTS.md](../../AGENTS.md) covers mo
 ## Service Bindings
 
 - `SERVICE_API` and `SERVICE_EMBLEM` are Cloudflare Service Bindings to sibling Workers
-- In development, the API client falls back to `http://localhost:8788` via standard fetch
+- In development, the API client falls back to `http://127.0.0.1:8788` via standard fetch
 - Guild emblem URLs route through `SERVICE_EMBLEM` in production
 
 ## SSE / Real-time

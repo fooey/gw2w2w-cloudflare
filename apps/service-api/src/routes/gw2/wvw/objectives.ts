@@ -2,10 +2,10 @@ import { Hono } from 'hono';
 import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
-import type { CloudflareEnv, ErrorPayload } from '#index.ts';
-import { withCacheJson } from '#lib/cache-providers/cf-cache.ts';
-import { CACHE_TTL } from '#lib/resources/constants.ts';
-import { WvWObjectiveSchema, getWvWObjective } from '#lib/resources/wvw/objectives.ts';
+import type { CloudflareEnv, ErrorPayload } from '#index';
+import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { CACHE_TTL } from '#lib/resources/constants';
+import { WvWObjectiveSchema, getWvWObjective } from '#lib/resources/wvw/objectives';
 
 export const apiWvwObjectivesRoute = new Hono<{ Bindings: CloudflareEnv }>()
   .get(

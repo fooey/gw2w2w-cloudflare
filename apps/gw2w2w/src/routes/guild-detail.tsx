@@ -3,9 +3,9 @@ import { data } from 'react-router';
 import type { Guild } from '@repo/service-api/types';
 import { isPresent, validateArenaNetUuid } from '@repo/utils';
 
-import { getApi } from '#lib/api/api.server.ts';
+import { getApi } from '#lib/api/api.server';
 import { fetchGuild, fetchGuildByName } from '#lib/api/gw2/guild';
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 import { getEmblemSrc } from '#lib/emblems';
 import { decodeRouteParam } from '#lib/utils/decodeRouteParam';
 import { GuildSearch } from '#ui/guilds/guild-search/GuildSearch';

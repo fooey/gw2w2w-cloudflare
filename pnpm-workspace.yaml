@@ -13,6 +13,12 @@ ignoreWorkspaceRootCheck: true
 # from .npmrc any more.
 engineStrict: true
 
+# Each app's `deploy` script (run by Cloudflare Workers Builds) relies on pnpm running its
+# `predeploy` guard first, which refuses to deploy outside Workers Builds. That's pnpm's default;
+# pinned here so the repo states the dependency (it also outranks `npm_config_enable_pre_post_scripts`,
+# though `--config.enable-pre-post-scripts=false` and `pnpm_config_*` env vars still override it).
+enablePrePostScripts: true
+
 allowBuilds:
   esbuild: true
   sharp: true
@@ -20,28 +26,27 @@ allowBuilds:
   workerd: true
 
 overrides:
-  # Upper-bounded for the same reason as the nanoid entry below: an open-ended floor also matches the
-  # next release line and would drag the Vite toolchain across it on the next update. esbuild is 0.x,
-  # so every *minor* is a breaking release — the bound is per-minor, not per-major.
+  # Upper-bounded: an open-ended floor also matches the next release line and would drag the Vite
+  # toolchain across it on the next update. esbuild is 0.x, so every *minor* is a breaking release —
+  # the bound is per-minor, not per-major.
   esbuild: '>=0.28.1 <0.29' # GHSA-67mh-4wv8-2f99 — floors transitive esbuild (Vite toolchain) above the vulnerable range
-  # GHSA-28wg-ghj8-5hjv — @scalar/types pins a vulnerable nanoid 5.x. Bounded to the 5 line on
-  # purpose: an open-ended `>=5.1.16` would also match 6.x and drag other consumers across a major.
-  # postcss's own nanoid 3.x dependency is already patched.
-  nanoid@^5.0.0: '^5.1.16'
+  # The `nanoid@^5.0.0` override (GHSA-28wg-ghj8-5hjv) was dropped once @scalar/hono-api-reference 0.12
+  # moved @scalar/types to nanoid ^6; no nanoid 5.x is left in the tree (postcss's 3.x is patched).
   # The `postcss` override (GHSA-qx2v-qp2m-jg93) was dropped once Vite >=8.4 required postcss ^8.5.34
   # itself; the override had started holding postcss below Vite's own floor.
   # `qs` and `form-data` overrides were dropped with @opennextjs/*; neither package is in the tree any more.
   # `shell-quote` needs no override: concurrently >=10.1.0 pins a patched 1.12.0 (1.9.0, pinned by 10.0.5, is not).
 
 catalog:
+  '@cloudflare/vite-plugin': '^2.0.1'
   '@cloudflare/workers-types': '^5.20261208.1'
   '@js-temporal/polyfill': '^0.5.1'
   '@types/lodash-es': '^4.17.12'
-  '@types/node': '^26.1.1'
+  '@types/node': '^26.6.12'
+  cf: '^1.0.0'
   hono: '^4.13.24'
   'lodash-es': '^4.18.1'
   typescript: '^7.0.2'
   vite: '^8.4.2'
   vitest: '^5.1.2'
-  wrangler: '^4.173.1'
   zod: '^4.6.7'

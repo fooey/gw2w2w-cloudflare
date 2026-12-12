@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { WvWUpgrade } from '@repo/service-api/types';
 import { isNil } from '@repo/utils';
 
-import { getClientApi } from '#lib/api/api.client.ts';
+import { getClientApi } from '#lib/api/api.client';
 import { fetchWvwUpgrades } from '#lib/api/gw2/wvw/upgrades';
 
 type WvwUpgradesQueryOptions = Partial<

@@ -21,6 +21,7 @@ describe('WVW_TEAMS definitions', () => {
 
   it('uses unique 5-digit numeric ids', () => {
     const idSet = new Set(WVW_TEAMS_IDS);
+
     expect(idSet.size).toBe(WVW_TEAMS_IDS.length);
 
     for (const id of WVW_TEAMS_IDS) {

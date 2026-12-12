@@ -56,9 +56,11 @@ Three tools with distinct jobs: Vite builds, React Router routes and renders, Cl
 **Build.** Vite builds `src/` twice, once per [environment](https://vite.dev/guide/api-environment):
 
 ```
-src/  ─┬─ client ──→ build/client/          browser JS/CSS + static assets
-       └─ ssr    ──→ build/server/index.js   the Worker
+src/  ─┬─ client ──→ .cloudflare/output/v1/workers/default/assets/           browser JS/CSS + static assets
+       └─ ssr    ──→ .cloudflare/output/v1/workers/default/bundle/index.js   the Worker
 ```
+
+(That `.cloudflare/output` layout is the Cloudflare Vite plugin's Build Output, which `cf deploy` uploads.)
 
 `reactRouter()` configures both. Anything that must apply to only one is scoped by environment — the React Compiler runs on `client` only, because `react/compiler-runtime` reaches `useMemoCache` through React's _client_ internals dispatcher, which is null while server rendering.
 
@@ -66,7 +68,7 @@ src/  ─┬─ client ──→ build/client/          browser JS/CSS + static 
 
 ```
 request → Cloudflare edge
-            ├── matches a file in build/client?  → served directly, Worker never invoked
+            ├── matches a static asset?          → served directly, Worker never invoked
             └── otherwise                        → workers/app.ts
 ```
 
@@ -113,7 +115,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 | `EMBLEM_ASSETS`              | R2      | Cached GW2 render textures          |
 | `EMBLEM_ENGINE_GUILD_LOOKUP` | KV      | Guild emblem spec cache             |
 
-Static assets are served from the Vite client build (`build/client`), configured via `[assets]` in `wrangler.toml`.
+Static assets are served from the Vite client build (`.cloudflare/output/v1/workers/default/assets`), which the Cloudflare Vite plugin wires up as the Worker's assets — no config entry needed.
 
 ### Key Tech
 

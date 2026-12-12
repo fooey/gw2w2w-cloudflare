@@ -1,8 +1,8 @@
-import type { WvWTeam } from '#definitions/wvw-teams.ts';
-import type { CloudflareEnv } from '#index.ts';
-import { WVW_TEAMS } from '#definitions/wvw-teams.ts';
-import { createCacheProviders } from '#lib/cache-providers/index.ts';
-import { withFilteredObjectCache } from '#lib/resources/cache-wrapper.ts';
+import type { WvWTeam } from '#definitions/wvw-teams';
+import type { CloudflareEnv } from '#index';
+import { WVW_TEAMS } from '#definitions/wvw-teams';
+import { createCacheProviders } from '#lib/cache-providers/index';
+import { withFilteredObjectCache } from '#lib/resources/cache-wrapper';
 
 // async for consistency with sibling *FromApi functions' apiCall contract, even though
 // this one has no real fetch to await — WVW teams are static, defined locally.

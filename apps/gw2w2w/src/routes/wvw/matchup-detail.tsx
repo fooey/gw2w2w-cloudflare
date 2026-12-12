@@ -5,9 +5,9 @@ import { WVW_TEAMS } from '@repo/service-api/definitions';
 import { isNil, isPresent } from '@repo/utils';
 
 import type { WvwMatchLookupResult } from '#lib/api/wvw/matches';
-import { getApi } from '#lib/api/api.server.ts';
+import { getApi } from '#lib/api/api.server';
 import { fetchWvwMatch, fetchWvwMatchByTeam } from '#lib/api/wvw/matches';
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 import { resolveSlug } from '#lib/wvw/matchup';
 import { SiteLayout } from '#ui/layout/SiteLayout';
 import { Link } from '#ui/Link';

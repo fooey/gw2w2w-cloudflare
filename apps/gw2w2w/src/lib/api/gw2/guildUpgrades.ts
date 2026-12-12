@@ -1,4 +1,4 @@
-import type { ServiceApiClient } from '#lib/api/api.client.ts';
+import type { ServiceApiClient } from '#lib/api/api.client';
 
 export async function fetchGuildUpgrades(api: ServiceApiClient, ids: number[]) {
   if (ids.length === 0) return [];

@@ -2,7 +2,7 @@ import type { ServerBuild } from 'react-router';
 import { Intl as TemporalIntl, Temporal, toTemporalInstant } from '@js-temporal/polyfill';
 import { createRequestHandler, RouterContextProvider } from 'react-router';
 
-import { cloudflareContext } from '#lib/cloudflare-context.ts';
+import { cloudflareContext } from '#lib/cloudflare-context';
 
 // SSR code (Timer, ObjectiveLogs, LocalTimestamp, the texture route's cache stamp, ...) uses the
 // Temporal global, which is native in modern browsers but absent from workerd. It is installed
