@@ -27,6 +27,14 @@ const requestHandler = createRequestHandler(
 
 export default {
   async fetch(request, env, ctx) {
+    // Static assets are served before the Worker runs, so an /assets/ request only gets here when
+    // the file doesn't exist — typically a tab still open from the previous deploy asking for a
+    // chunk that build had. Answer 404 directly: passing it to React Router logs a "no route
+    // matches" error for every missing chunk.
+    if (new URL(request.url).pathname.startsWith('/assets/')) {
+      return new Response('Not found', { status: 404 });
+    }
+
     const context = new RouterContextProvider();
     context.set(cloudflareContext, { env, ctx });
 
