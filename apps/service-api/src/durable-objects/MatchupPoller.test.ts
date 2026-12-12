@@ -99,7 +99,7 @@ describe('MatchupPoller status endpoint alarm fields', () => {
     state.storage.alarm = undefined;
 
     const res = await poller.fetch(new Request('http://localhost/status'));
-    const body = (await res.json()) as { nextAlarmAtISO: string | null; alarmIsStale: boolean };
+    const body = await res.json<{ nextAlarmAtISO: string | null; alarmIsStale: boolean }>();
 
     expect(res.status).toBe(200);
     expect(body.nextAlarmAtISO).toBeNull();
@@ -114,7 +114,7 @@ describe('MatchupPoller status endpoint alarm fields', () => {
     state.storage.alarm = Date.now() - 1000;
 
     const res = await poller.fetch(new Request('http://localhost/status'));
-    const body = (await res.json()) as { alarmIsStale: boolean };
+    const body = await res.json<{ alarmIsStale: boolean }>();
 
     expect(res.status).toBe(200);
     expect(body.alarmIsStale).toBe(true);

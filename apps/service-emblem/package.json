@@ -23,7 +23,7 @@
     "ts:clean": "tsc --build --clean"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.8.0",
+    "@hono/zod-validator": "^0.9.1",
     "@repo/emblem-renderer": "workspace:*",
     "@repo/service-api": "workspace:*",
     "@repo/utils": "workspace:*",

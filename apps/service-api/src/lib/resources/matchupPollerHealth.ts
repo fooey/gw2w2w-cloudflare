@@ -55,8 +55,7 @@ export async function getMatchupPollerHealth(env: CloudflareEnv): Promise<Matchu
   if (response.ok) {
     try {
       // The DO's own /status handler builds this shape — trusted, not external input.
-      // eslint-disable-next-line typescript/no-unsafe-type-assertion
-      pollerStatus = (await response.json()) as MatchupPollerStatus;
+      pollerStatus = await response.json<MatchupPollerStatus>();
     } catch {
       pollerStatus = null;
     }
