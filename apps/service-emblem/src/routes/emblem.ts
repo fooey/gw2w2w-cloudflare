@@ -2,13 +2,14 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize } from '@repo/emblem-renderer';
+import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, resizeEmblemWebp } from '@repo/emblem-renderer';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
-import { CACHE_TTL } from '@repo/service-api/lib/resources/constants';
-import { isNonEmptyString, validateArenaNetUuid } from '@repo/utils';
+import { validateArenaNetUuid } from '@repo/utils';
 
 import type { CloudflareEnv } from '#index';
+import type { CachedEmblem } from '#lib/emblem-cache';
 import { getApiClient, getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
+import { emblemCacheKey, newEmblemExpiry, readCachedEmblem, writeCachedEmblem } from '#lib/emblem-cache';
 
 const getEnableCacheLogging = () => true;
 
@@ -129,22 +130,29 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         }
       }
 
-      const cacheKey = `emblems:${guildId}:${size}`;
+      const cacheKey = emblemCacheKey(guildId, size);
+      const cached = await readCachedEmblem(objectStore, cacheKey);
 
-      let bytes: Uint8Array | null;
-
-      const object = await objectStore.get(cacheKey);
-      const expiresAt = object?.customMetadata?.expiresAt;
-      const expiresAtTimestamp = isNonEmptyString(expiresAt) ? Date.parse(expiresAt) : Number.NaN;
-      const hasValidExpiry = Number.isFinite(expiresAtTimestamp) && expiresAtTimestamp > Date.now();
-
-      if (object !== null && hasValidExpiry) {
+      if (cached) {
         if (getEnableCacheLogging()) console.info(`r2 HIT for ${cacheKey}`);
-        bytes = new Uint8Array(await object.arrayBuffer());
+        return webpResponse(cached.bytes);
+      }
+      if (getEnableCacheLogging()) console.info(`r2 MISS for ${cacheKey}`);
+
+      // Every size is resized from the 128px render, so a cached 128px emblem skips the guild,
+      // layer, colour and texture lookups. A derived size expires with the render it came from,
+      // so a guild's new emblem is never served stale for longer than one TTL.
+      const baseKey = emblemCacheKey(guildId, DEFAULT_EMBLEM_SIZE);
+      let base = size === DEFAULT_EMBLEM_SIZE ? null : await readCachedEmblem(objectStore, baseKey);
+
+      if (base) {
+        if (getEnableCacheLogging()) console.info(`r2 HIT for ${baseKey}, resizing to ${size}`);
       } else {
-        if (getEnableCacheLogging()) console.info(`r2 MISS for ${cacheKey}`);
         try {
-          bytes = await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders, size);
+          base = {
+            bytes: await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders),
+            expiresAt: newEmblemExpiry(),
+          };
         } catch (error: unknown) {
           if (error instanceof HttpError) {
             return Response.json({ error: { message: error.message, status: error.status } }, { status: error.status });
@@ -152,21 +160,17 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
           throw error;
         }
-
-        c.executionCtx.waitUntil(
-          objectStore.put(cacheKey, bytes, {
-            customMetadata: {
-              expiresAt: new Date(Date.now() + CACHE_TTL.user.kv * 1000).toISOString(),
-            },
-            httpMetadata: {
-              contentType: 'image/webp',
-            },
-          }),
-        );
+        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, base));
       }
 
-      return new Response(bytes, {
-        headers: { 'Content-Type': 'image/webp' },
-      });
+      if (size === DEFAULT_EMBLEM_SIZE) return webpResponse(base.bytes);
+
+      const resized: CachedEmblem = { bytes: resizeEmblemWebp(base.bytes, size), expiresAt: base.expiresAt };
+      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resized));
+      return webpResponse(resized.bytes);
     },
   );
+
+function webpResponse(bytes: Uint8Array): Response {
+  return new Response(bytes, { headers: { 'Content-Type': 'image/webp' } });
+}
