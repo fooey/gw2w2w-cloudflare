@@ -17,8 +17,9 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 
 ## R2 Caching
 
-- Cache key format: `emblems:{guildId}:{size}`
+- Cache key format: `emblems:{guildId}:{size}`; reads, writes and expiry live in `lib/emblem-cache.ts`
 - Store `expiresAt` ISO string in R2 object's `customMetadata` — check it on read to determine staleness
+- Every size is resized from the `:128` entry (`resizeEmblemWebp`), so a cached 128px emblem skips the guild, layer, colour and texture lookups and the render (a name-based URL still resolves the name through service-api first). A derived size copies the 128px entry's `expiresAt` — keep that, or a guild's new emblem could be served stale for up to two TTLs. If the cached 128px bytes can't be decoded, the route renders afresh
 - Write to R2 via `waitUntil` to avoid blocking the response
 - Custom emblems (`/custom`) skip R2 caching and use immutable HTTP cache headers instead
 

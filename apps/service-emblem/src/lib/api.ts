@@ -5,7 +5,7 @@ import type { EmblemSize } from '@repo/emblem-renderer';
 import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import type { Color, Emblem, Guild } from '@repo/service-api/types';
-import { DEFAULT_EMBLEM_SIZE, renderEmblem, resizeEmblemImage } from '@repo/emblem-renderer';
+import { DEFAULT_EMBLEM_SIZE, encodeEmblemWebp, renderEmblem } from '@repo/emblem-renderer';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
 import type { CloudflareEnv } from '#index';
@@ -121,8 +121,7 @@ export async function getEmblemBytes(
   const fgBuf1 = fgBufs?.[0] ?? null;
   const fgBuf2 = fgBufs?.[1] ?? null;
 
-  const emblem = renderEmblem(guildEmblem, colors, bgBuf, fgBuf1, fgBuf2);
-  const output = resizeEmblemImage(emblem, size);
+  using emblem = renderEmblem(guildEmblem, colors, bgBuf, fgBuf1, fgBuf2);
 
-  return output.get_bytes_webp();
+  return encodeEmblemWebp(emblem, size);
 }

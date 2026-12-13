@@ -14,6 +14,7 @@ Rules specific to `packages/emblem-renderer`. The root [AGENTS.md](../../AGENTS.
 - **Foreground:** uses the **alpha channel** — apply guild color weighted by alpha
 - **Flip before composite** — apply horizontal/vertical flips to the raw pixel data before blending
 - **Resize after composite** — never resize individual layers; resize the final composited image
+- **Resize on premultiplied alpha** — Photon's `resize` weights colour without regard to alpha, so a straight-alpha resize blends the black of fully transparent pixels into the emblem's edges. `encodeEmblemWebp` premultiplies before resizing and unpremultiplies after; keep any new resize path doing the same
 - Compositing uses a single-pass Porter-Duff "over" blend — do not split into multiple passes
 
 ## Image Dimensions

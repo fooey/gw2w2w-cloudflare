@@ -1,4 +1,5 @@
 import type { CloudflareEnv } from '#index';
+import { clearMemoryCache } from '#lib/resources/cache-wrapper';
 import { getColor } from '#lib/resources/color';
 import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem';
 import { getGuildUpgrades } from '#lib/resources/guild/upgrades';
@@ -76,6 +77,9 @@ export async function checkBuildId(env: CloudflareEnv): Promise<boolean> {
   console.info(`GW2 build changed: ${stored ?? 'none'} → ${buildId}`);
 
   await Promise.all(STATIC_CACHE_KEYS.map(async (key) => env.EMBLEM_ASSETS.delete(key)));
+  // Without this, warmStaticCaches would get this isolate's pre-patch copies from memory and
+  // never refill R2, leaving real requests to take the upstream miss.
+  clearMemoryCache(STATIC_CACHE_KEYS);
   console.info(`Invalidated ${STATIC_CACHE_KEYS.length.toString()} R2 cache keys: ${STATIC_CACHE_KEYS.join(', ')}`);
 
   await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(BUILD_ID_KV_KEY, buildId);

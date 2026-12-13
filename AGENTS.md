@@ -157,7 +157,7 @@ Static GW2 game data (colors, objectives, abilities, ranks, upgrades, emblem lay
 
 1. A Cron Trigger fires every 15 minutes (`*/15 * * * *`) and calls `checkBuildId` in `src/cron/buildWatcher.ts`
 2. `checkBuildId` fetches `GET /v2/build` and compares the returned ID against `meta:build_id` in KV
-3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, updates the stored build ID, returns `true`
+3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, clears them from that isolate's memory cache (so the warm-up below reads R2 rather than its own pre-patch copies), updates the stored build ID, returns `true`
 4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
 
 **To add a new build-invalidated resource**, edit `src/cron/buildWatcher.ts` only:
@@ -183,12 +183,20 @@ curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 ### Server-side (R2 key format)
 
 - `textures:<encodeURIComponent(gw2RenderUrl)>` — raw PNG ArrayBuffers, 1-year TTL
-- `emblems:<guildId>` — rendered WebP bytes, 24h TTL
+- `emblems:<guildId>:<size>` — rendered WebP bytes, 24h TTL. Every size is resized from the `:128` entry and copies its expiry
 - `guild:<guildId>` — Guild JSON, 24h TTL
 - `backgrounds.json` / `foregrounds.json` — emblem layer definitions, 24h TTL
 - KV: `guild-name:<name>` → guild ID, 24h TTL
 
 All TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
+
+### Isolate memory (both services)
+
+- `withFilteredObjectCache` keeps each parsed collection (`colors.json`, emblem layer files, WvW reference data) in memory for `MEMORY_CACHE_MS` (5 min), so a game patch reaches every isolate within minutes of the build watcher deleting the R2 keys. Collections with an R2 TTL under `MIN_MEMORY_CACHE_TTL_SECONDS` (1 hour), such as live WvW match data, skip memory and read R2 every time
+- `getTextureArrayBuffer` keeps texture PNGs in memory (content-hashed URLs never go stale), capped at `MAX_MEMORY_TEXTURES`
+- Isolates can be evicted at any time, so these are only shortcuts in front of R2: never make one the only copy of anything, and don't cache failed or empty results
+- Returned collections and texture buffers are shared across requests: treat them as read-only (sort a copy, never the array you were given)
+- Store finished values in these maps, never promises: workerd only lets a promise settle in the request that created it. Share in-flight loads through `InflightLoads` (`apps/service-api/src/lib/resources/inflight.ts`), which handles that
 
 ### Browser-side (designer)
 

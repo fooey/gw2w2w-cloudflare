@@ -43,8 +43,10 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 
 - **Cache API responses** are immutable — always construct `new Response(cached.body, cached)` before returning so downstream middleware can mutate headers
 - **Use `waitUntil`** for cache writes: `c.executionCtx.waitUntil(cache.put(...))` to avoid blocking the response
-- **Request coalescing:** Module-scope `Map` objects (`kvInflight`, `objectInflight`) deduplicate concurrent fetches for the same key
+- **Request coalescing:** `InflightLoads` (`lib/resources/inflight.ts`) deduplicates concurrent fetches for the same key. Never share an unsettled promise between requests any other way: workerd only lets a promise settle in the request that created it, so once that request ends, other requests awaiting it are rejected and its cleanup never runs. `InflightLoads` keeps the starting request alive with `waitUntil` and falls back to a fresh load if that still happens; long-lived maps must hold finished values only
+- **Memory cache:** `withFilteredObjectCache` keeps parsed collections in isolate memory for `MEMORY_CACHE_MS` (except those with an R2 TTL under `MIN_MEMORY_CACHE_TTL_SECONDS`, like `wvw-matches.json`), and `getTextureArrayBuffer` keeps texture PNGs (capped). Both are shortcuts in front of R2 (isolates can be evicted at any time) and skip failed or empty results. Callers must treat returned collections (and the items in them) and texture buffers as read-only: they're shared across requests, so sorting, pushing to or editing one changes it for every later request on that isolate
 - **Stale fallback:** On upstream 429, `withObjectCache` returns stale R2 data if available rather than failing
+- **Cache logging is off in tests:** `src/vitest-setup.ts` mocks `getEnableCacheLogging()` to `false` for every test file; production keeps it on
 
 ## Entry Point (`index.ts`)
 

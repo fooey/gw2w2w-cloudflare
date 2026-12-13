@@ -7,6 +7,10 @@ import baseConfig from '@repo/vitest-config/base';
 export default mergeConfig(
   baseConfig,
   defineConfig({
+    test: {
+      // Added to the base config's setup files (mergeConfig concatenates arrays).
+      setupFiles: [path.resolve(import.meta.dirname, './src/vitest-setup.ts')],
+    },
     resolve: {
       alias: [
         // Stub out the Cloudflare Workers runtime module (used by MatchupPoller)

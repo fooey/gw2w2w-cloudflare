@@ -126,3 +126,29 @@ export function renderEmblemPixels(
 
   return { data: outData, u32: outU32, width, height };
 }
+
+/**
+ * Converts straight-alpha RGBA pixels to premultiplied alpha, in place.
+ *
+ * Resizing must happen on premultiplied pixels: Photon's resize weights colour channels without
+ * regard to alpha, so blending an edge pixel with a transparent (black) neighbour darkens it.
+ */
+export function premultiplyAlpha(data: Uint8Array): void {
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3] ?? 0;
+    if (a === 255) continue;
+    for (let c = i; c < i + 3; c++) data[c] = Math.round(((data[c] ?? 0) * a) / 255);
+  }
+}
+
+/** Converts premultiplied RGBA pixels back to straight alpha, in place. */
+export function unpremultiplyAlpha(data: Uint8Array): void {
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3] ?? 0;
+    if (a === 255) continue;
+    for (let c = i; c < i + 3; c++) {
+      // Resampling filters with negative lobes (CatmullRom) can overshoot colour past alpha; clamp.
+      data[c] = a === 0 ? 0 : Math.min(255, Math.round(((data[c] ?? 0) * 255) / a));
+    }
+  }
+}

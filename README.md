@@ -70,12 +70,12 @@ ArenaNet's API provides emblem layers as grayscale textures. Each layer is color
 The rendering pipeline is split across three files in `packages/emblem-renderer`:
 
 - **`pixels.ts`** — Pure, platform-independent compositing loop. Operates entirely on `Uint32Array` pixel buffers. Used by both server and browser. Accepts pre-decoded `DecodedLayer` objects and `ColorRGB` options. Supports rendering individual layers in isolation (e.g. bg-only or fg-only previews).
-- **`index.ts`** (server-only) — Wraps `pixels.ts` with [Photon](https://github.com/silvia-odwyer/photon) WASM (via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon)) for PNG decoding and flip transforms. Returns a `PhotonImage` ready for WebP encoding via `get_bytes_webp()`. Includes `resizeEmblemImage()` for post-composite scaling. Used exclusively by `service-emblem`.
+- **`index.ts`** (server-only) — Wraps `pixels.ts` with [Photon](https://github.com/silvia-odwyer/photon) WASM (via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon)) for PNG decoding and flip transforms. Returns a `PhotonImage` that the caller owns and must free (WASM memory is invisible to the JS garbage collector); `encodeEmblemWebp()` resizes it to the requested size and encodes it as WebP. Used exclusively by `service-emblem`.
 - **`decodeLayer.ts`** (browser, in `apps/gw2w2w`) — Wraps `pixels.ts` with [`@silvia-odwyer/photon`](https://www.npmjs.com/package/@silvia-odwyer/photon) WASM for PNG decoding and flip transforms in the browser. The WASM module is lazy-loaded once when the user initiates the texture download and reused for all subsequent renders.
 
 **Server path** (`service-emblem`): Photon decodes PNGs → `pixels.ts` composites at 128×128px → optional Photon resize → Photon encodes WebP → cached in R2.
 
-**Resize strategy**: Emblems are always composited at the native 128×128px resolution (the texture source size). When a non-default size is requested (via `?size=N`), the composited image is resized _after_ compositing using Photon's CatmullRom filter. This means upscaled emblems are interpolated from the 128px composite rather than rendered natively at the target size — they will appear softer at large sizes. Each unique `guildId:size` combination is cached separately in R2. 128px is the sharpest option and the default.
+**Resize strategy**: Emblems are always composited at the native 128×128px resolution (the texture source size). When a non-default size is requested (via `?size=N`), the composited image is resized _after_ compositing using Photon's CatmullRom filter, on premultiplied alpha: Photon's resize ignores alpha, so resizing straight-alpha pixels would blend the black of fully transparent pixels into the emblem's edges. In a benchmark against exact area averaging, CatmullRom beat Triangle, Gaussian and Lanczos3, and premultiplying cut the mean squared error at small sizes by about three quarters. This means upscaled emblems are interpolated from the 128px composite rather than rendered natively at the target size — they will appear softer at large sizes. Each unique `guildId:size` combination is cached separately in R2. 128px is the sharpest option and the default.
 
 **Browser path** (designer preview): textures fetched via the `/api/texture` resource route (reads from the shared R2 cache) → `@silvia-odwyer/photon` WASM decodes PNGs and applies flip transforms → `pixels.ts` composites → `ImageData` painted to `<canvas>`. Colors re-composite instantly without re-fetching or re-decoding. The Photon WASM module (~1.8 MB) is loaded once in the browser when the user initiates the texture download.
 
@@ -102,10 +102,11 @@ The Hono router in `apps/service-emblem` matches `/:guildId`. `arenanet` is not 
 - Returns the resolved guild ID, e.g. `4BBB52AA-D768-4FC6-8EDE-C299F2822F0F`
 
 **3. R2 check for a pre-rendered emblem**
-`service-emblem` looks up `emblems:4BBB52AA-…` in R2.
+`service-emblem` looks up `emblems:4BBB52AA-…:<size>` in R2.
 
 - **Hit** → return the cached WebP bytes directly. Pipeline ends here on warm requests.
-- **Miss** → continue to step 4.
+- **Miss for a non-128 size, but `emblems:4BBB52AA-…:128` is cached** → decode that lossless WebP, resize it (`resizeEmblemWebp()`), cache the result under the requested size with the 128px entry's expiry, and return it. Steps 4–7 are skipped.
+- **Otherwise** → continue to step 4.
 
 **4. Guild detail fetch (via `service-api`)**
 `GET /gw2/guild/4BBB52AA-…` → `service-api` checks R2 for `guild:4BBB52AA-…`:
@@ -120,10 +121,10 @@ With the emblem spec in hand, `service-emblem` fires three parallel requests thr
 - `GET /gw2/emblem/foreground/{id}` — fetches the foreground layer definition (two layers: primary + secondary), R2-cached
 - `GET /gw2/color/{id}` × N — fetches each unique color definition (RGB + material info), R2-cached with a year-long TTL (color data never changes)
 
-Each of these checks R2 first; only on a miss does `service-api` call `api.guildwars2.com`.
+Each of these checks R2 first; only on a miss does `service-api` call `api.guildwars2.com`. `service-api` also keeps each parsed collection (`colors.json`, the emblem layer files) in isolate memory for 5 minutes, so on a warm isolate these lookups skip R2 and the JSON parse entirely.
 
 **6. Texture fetch**
-From the layer definitions, `service-emblem` resolves the actual grayscale texture URLs (ArenaNet render URLs) and fetches the image buffers — again R2-cached (static, year-long TTL). Background uses index `[0]`; foreground uses indices `[1, 2]` (primary and secondary fill layers).
+From the layer definitions, `service-emblem` resolves the actual grayscale texture URLs (ArenaNet render URLs) and fetches the image buffers — again R2-cached (static, year-long TTL), and kept in isolate memory too (the URLs embed a content hash, so they never go stale; capped at 1,024 textures). Background uses index `[0]`; foreground uses indices `[1, 2]` (primary and secondary fill layers).
 
 **7. Render**
 `renderEmblem()` from `packages/emblem-renderer` composites the layers in memory:
@@ -131,11 +132,11 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 - Each grayscale texture channel is used as an opacity mask for its corresponding GW2 palette color
 - Layers are alpha-composited in order (background → foreground primary → foreground secondary) using Porter-Duff "over" via a single-pass `Uint32Array` loop
 - Flip flags (`FlipForegroundHorizontal`, etc.) are applied via Photon WASM transforms
-- Result is encoded to WebP via `get_bytes_webp()`
-- If a non-default `size` was requested, the composited image is resized via `resizeEmblemImage()` (CatmullRom filter) before encoding
+- `encodeEmblemWebp()` resizes the composited image if a non-default `size` was requested (CatmullRom filter, on premultiplied alpha so partly transparent edges keep their colour), then encodes it to WebP
+- Every intermediate Photon image (decoded layers, composite, resized copy) is freed as soon as it's used, with `using`
 
 **8. Cache and respond**
-The rendered WebP bytes are written to R2 under `emblems:4BBB52AA-…:128` (or the requested size) (24h TTL) and returned as `Content-Type: image/webp`. Future requests for the same guild skip steps 2–7 entirely.
+The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's resized from those bytes and written under its own key with the same expiry, so R2 never holds a guild's old emblem for longer than one TTL. The response is `Content-Type: image/webp` with `Cache-Control: max-age=86400` (set by the Hono cache middleware), so the Workers Cache and browsers can keep serving it for up to another day. Future requests for the same guild skip steps 2–7 entirely.
 
 ## Key Design Decisions
 
@@ -144,6 +145,9 @@ The rendered WebP bytes are written to R2 under `emblems:4BBB52AA-…:128` (or t
 
 **Service Bindings for Worker-to-Worker communication**
 `service-emblem` calls `service-api` via a [Cloudflare Service Binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) rather than an HTTP fetch. This bypasses the network stack entirely — the call is dispatched in the same Cloudflare data center with no round-trip latency. Combined with [Hono RPC](https://hono.dev/docs/guides/rpc), the call site is fully type-safe end-to-end with no generated client code or OpenAPI spec required.
+
+**Isolate-memory caches in front of R2**
+Workers reuse an isolate across many requests, including concurrent ones, but an isolate can be evicted at any time and each data center runs its own. So the in-memory layers (parsed collections in `service-api`, texture PNGs) are only ever a shortcut in front of R2: a miss falls through to exactly the R2 path. They pay off most on bursts, such as a page that shows several guild emblems at once, whose requests land on the same isolate and share one `colors.json` read and the background textures.
 
 **R2 for blobs, KV for lookups**
 KV is optimised for small, frequently-read key-value pairs (≤25MB, globally replicated). R2 is used for everything binary: grayscale textures, rendered WebP emblems, and large JSON collections (WvW match data, guild lists). This keeps KV fast and cheap while R2 handles bulk storage with no egress fees.
