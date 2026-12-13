@@ -8,7 +8,7 @@ Used by both `service-emblem` (server-side WASM) and `gw2w2w` (client-side WASM)
 
 | Export      | Description                                                                     |
 | ----------- | ------------------------------------------------------------------------------- |
-| `.` (index) | `renderEmblem`, `renderEmblemLayers`, `encodeEmblemWebp`                        |
+| `.` (index) | `renderEmblem`, `renderEmblemLayers`, `encodeEmblemWebp`, `resizeEmblemWebp`    |
 | `./pixels`  | `renderEmblemPixels`, `getFlipsFromFlags` — pure pixel math, zero platform deps |
 | `./sizes`   | `EMBLEM_SIZES`, `DEFAULT_EMBLEM_SIZE` (128), `EmblemSize` type                  |
 

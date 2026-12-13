@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Color, Guild } from '@repo/service-api/types';
 
 import type { ColorRGB } from './pixels';
-import { encodeEmblemWebp, renderEmblem, renderEmblemLayers } from './index';
+import { encodeEmblemWebp, renderEmblem, renderEmblemLayers, resizeEmblemWebp } from './index';
 import { IMAGE_DIMENSION } from './pixels';
 
 function expectDefined<T>(value: T | undefined): T {
@@ -100,6 +100,18 @@ describe('encodeEmblemWebp', () => {
 
     expect(edge).not.toHaveLength(0);
     expect(edgeColours).toStrictEqual(edge.map(() => [255, 0, 0]));
+  });
+});
+
+describe('resizeEmblemWebp', () => {
+  it('gives the same bytes as resizing the original render', () => {
+    // Varied colour and partial alpha everywhere, so any loss in the WebP round trip would show.
+    const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4).map((_, i) => (i * 7) % 256);
+    const image = new PhotonImage(data, IMAGE_DIMENSION, IMAGE_DIMENSION);
+    const base = encodeEmblemWebp(image, IMAGE_DIMENSION);
+
+    expect(resizeEmblemWebp(base, 48)).toStrictEqual(encodeEmblemWebp(image, 48));
+    expect(resizeEmblemWebp(base, 512)).toStrictEqual(encodeEmblemWebp(image, 512));
   });
 });
 

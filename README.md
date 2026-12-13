@@ -102,10 +102,11 @@ The Hono router in `apps/service-emblem` matches `/:guildId`. `arenanet` is not 
 - Returns the resolved guild ID, e.g. `4BBB52AA-D768-4FC6-8EDE-C299F2822F0F`
 
 **3. R2 check for a pre-rendered emblem**
-`service-emblem` looks up `emblems:4BBB52AA-…` in R2.
+`service-emblem` looks up `emblems:4BBB52AA-…:<size>` in R2.
 
 - **Hit** → return the cached WebP bytes directly. Pipeline ends here on warm requests.
-- **Miss** → continue to step 4.
+- **Miss for a non-128 size, but `emblems:4BBB52AA-…:128` is cached** → decode that lossless WebP, resize it (`resizeEmblemWebp()`), cache the result under the requested size with the 128px entry's expiry, and return it. Steps 4–7 are skipped.
+- **Otherwise** → continue to step 4.
 
 **4. Guild detail fetch (via `service-api`)**
 `GET /gw2/guild/4BBB52AA-…` → `service-api` checks R2 for `guild:4BBB52AA-…`:
@@ -135,7 +136,7 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 - Every intermediate Photon image (decoded layers, composite, resized copy) is freed as soon as it's used, with `using`
 
 **8. Cache and respond**
-The rendered WebP bytes are written to R2 under `emblems:4BBB52AA-…:128` (or the requested size) (24h TTL) and returned as `Content-Type: image/webp`. Future requests for the same guild skip steps 2–7 entirely.
+The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's resized from those bytes and written under its own key with the same expiry, so a guild's new emblem is never served stale for longer than one TTL. The response is `Content-Type: image/webp`. Future requests for the same guild skip steps 2–7 entirely.
 
 ## Key Design Decisions
 

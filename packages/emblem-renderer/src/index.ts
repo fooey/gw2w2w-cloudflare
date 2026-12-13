@@ -43,6 +43,16 @@ export function encodeEmblemWebp(image: Readonly<PhotonImage>, size: EmblemSize)
 }
 
 /**
+ * Resizes an emblem that encodeEmblemWebp already encoded at IMAGE_DIMENSION. Photon's WebP is
+ * lossless, so this gives the same bytes as resizing the original render, without re-fetching
+ * or re-compositing anything.
+ */
+export function resizeEmblemWebp(webp: Uint8Array, size: EmblemSize): Uint8Array {
+  using image = PhotonImage.new_from_byteslice(webp);
+  return encodeEmblemWebp(image, size);
+}
+
+/**
  * Renders a guild emblem at IMAGE_DIMENSION. The returned image lives in WASM memory, which
  * the JS garbage collector can't see: the caller owns it and must free it (e.g. with `using`).
  */

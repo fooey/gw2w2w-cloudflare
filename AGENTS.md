@@ -183,7 +183,7 @@ curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 ### Server-side (R2 key format)
 
 - `textures:<encodeURIComponent(gw2RenderUrl)>` — raw PNG ArrayBuffers, 1-year TTL
-- `emblems:<guildId>` — rendered WebP bytes, 24h TTL
+- `emblems:<guildId>:<size>` — rendered WebP bytes, 24h TTL. Every size is resized from the `:128` entry and copies its expiry
 - `guild:<guildId>` — Guild JSON, 24h TTL
 - `backgrounds.json` / `foregrounds.json` — emblem layer definitions, 24h TTL
 - KV: `guild-name:<name>` → guild ID, 24h TTL
