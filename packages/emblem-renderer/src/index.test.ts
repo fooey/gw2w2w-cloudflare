@@ -58,7 +58,7 @@ function makeBlankImage(): PhotonImage {
 }
 
 function decodedSize(webp: Uint8Array): [number, number] {
-  const image = PhotonImage.new_from_byteslice(webp);
+  using image = PhotonImage.new_from_byteslice(webp);
   return [image.get_width(), image.get_height()];
 }
 

@@ -195,6 +195,7 @@ All TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
 - `withFilteredObjectCache` keeps each parsed collection (`colors.json`, emblem layer files, WvW reference data) in memory for `MEMORY_CACHE_MS` (5 min), so a game patch reaches every isolate within minutes of the build watcher deleting the R2 keys. Collections with an R2 TTL under `MIN_MEMORY_CACHE_TTL_SECONDS` (1 hour), such as live WvW match data, skip memory and read R2 every time
 - `getTextureArrayBuffer` keeps texture PNGs in memory (content-hashed URLs never go stale), capped at `MAX_MEMORY_TEXTURES`
 - Isolates can be evicted at any time, so these are only shortcuts in front of R2: never make one the only copy of anything, and don't cache failed or empty results
+- Returned collections and texture buffers are shared across requests: treat them as read-only (sort a copy, never the array you were given)
 - Store finished values in these maps, never promises: workerd only lets a promise settle in the request that created it. Share in-flight loads through `InflightLoads` (`apps/service-api/src/lib/resources/inflight.ts`), which handles that
 
 ### Browser-side (designer)
