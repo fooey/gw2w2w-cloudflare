@@ -46,7 +46,7 @@ describe('getTextureArrayBuffer memory cache', () => {
     const { get, objectStore } = makeObjectStore(true);
     const oldest = uniqueUrl();
     await getTextureArrayBuffer(oldest, objectStore);
-    // Entries are inserted synchronously, before each call's first await, so insertion order holds.
+    // Every fake load takes the same number of microtask ticks, so entries are inserted in call order.
     await Promise.all(
       Array.from({ length: MAX_MEMORY_TEXTURES }, async () => getTextureArrayBuffer(uniqueUrl(), objectStore)),
     );

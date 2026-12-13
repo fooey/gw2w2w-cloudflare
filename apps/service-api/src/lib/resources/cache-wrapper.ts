@@ -6,14 +6,14 @@ import type { CacheProviders } from '#lib/resources/index';
 import { GW2RateLimitError } from '#lib/resources/api';
 
 import { CACHE_TTL, getEnableCacheLogging, NOT_FOUND_CACHE_VALUE } from './constants';
+import { InflightLoads } from './inflight';
 
-// Module-scope in-flight registries for request coalescing.
-// Within a single Worker isolate, concurrent requests for the same cache key
-// share one in-flight Promise rather than each racing to call the upstream API.
-// Entries are deleted as soon as the shared Promise settles (hit or miss).
-const kvInflight = new Map<string, Promise<unknown>>();
+// Request coalescing: within one isolate, concurrent requests that miss the same key share one
+// upstream call rather than each racing to make it (see InflightLoads for why that's safe in
+// workerd). The waiter counts only feed the "(+ N coalesced)" log lines.
+const kvLoads = new InflightLoads<unknown>();
 const kvInflightWaiters = new Map<string, number>();
-const objectInflight = new Map<string, Promise<unknown>>();
+const objectLoads = new InflightLoads<unknown>();
 const objectInflightWaiters = new Map<string, number>();
 
 export interface CacheConfig {
@@ -68,49 +68,49 @@ export async function withKvCache<T>(
   }
 
   // coalesce concurrent misses per key to prevent thundering herd
-  const existing = kvInflight.get(key);
-  if (existing) {
+  const onJoin = () => {
     kvInflightWaiters.set(key, (kvInflightWaiters.get(key) ?? 0) + 1);
     if (enableLogging) console.info(`kv coalesced [${key}]`);
-    // In-flight promises are keyed the same as the cache itself, so this always resolves to T | null.
-    // eslint-disable-next-line typescript/no-unsafe-type-assertion
-    return (await existing) as T | null;
-  }
+  };
 
-  const inflight = (async () => {
-    try {
-      const freshData = await apiCall();
+  const result = await kvLoads.run(
+    key,
+    async () => {
+      try {
+        const freshData = await apiCall();
 
-      if (enableLogging) {
-        console.info(`kv fetch [${key}] → ok`);
+        if (enableLogging) {
+          console.info(`kv fetch [${key}] → ok`);
+        }
+
+        // 3. Store in cache
+        await kvStore.put(key, JSON.stringify(freshData), {
+          expirationTtl: withJitter(ttl),
+        });
+
+        return freshData;
+      } catch (error) {
+        const waiters = kvInflightWaiters.get(key) ?? 0;
+        const coalition = waiters > 0 ? ` (+ ${waiters} coalesced)` : '';
+        if (error instanceof GW2RateLimitError) {
+          console.warn(`kv fetch [${key}] → 429: skipping cache write${coalition}`);
+        } else {
+          // Transient API errors (5xx, network failures) — do not poison the cache.
+          // The next request will retry. Caching NOT_FOUND here would silently drop
+          // valid resources for up to notFoundTtl (e.g. 1 hour) on patch day.
+          console.warn(`kv fetch [${key}] → error: skipping cache write${coalition}:`, error);
+        }
+        return null;
+      } finally {
+        kvInflightWaiters.delete(key);
       }
+    },
+    onJoin,
+  );
 
-      // 3. Store in cache
-      await kvStore.put(key, JSON.stringify(freshData), {
-        expirationTtl: withJitter(ttl),
-      });
-
-      return freshData;
-    } catch (error) {
-      const waiters = kvInflightWaiters.get(key) ?? 0;
-      const coalition = waiters > 0 ? ` (+ ${waiters} coalesced)` : '';
-      if (error instanceof GW2RateLimitError) {
-        console.warn(`kv fetch [${key}] → 429: skipping cache write${coalition}`);
-      } else {
-        // Transient API errors (5xx, network failures) — do not poison the cache.
-        // The next request will retry. Caching NOT_FOUND here would silently drop
-        // valid resources for up to notFoundTtl (e.g. 1 hour) on patch day.
-        console.warn(`kv fetch [${key}] → error: skipping cache write${coalition}:`, error);
-      }
-      return null;
-    } finally {
-      kvInflight.delete(key);
-      kvInflightWaiters.delete(key);
-    }
-  })();
-
-  kvInflight.set(key, inflight);
-  return inflight;
+  // Loads are keyed the same as the cache itself, so this always resolves to T | null.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion
+  return result as T | null;
 }
 
 /**
@@ -166,29 +166,28 @@ export async function withObjectCache<T>(
     }
 
     // coalesce concurrent misses per key to prevent thundering herd
-    const existing = objectInflight.get(objectKey);
-    if (existing) {
+    const onJoin = () => {
       objectInflightWaiters.set(objectKey, (objectInflightWaiters.get(objectKey) ?? 0) + 1);
       if (enableLogging) console.info(`object coalesced [${objectKey}]`);
-      // In-flight promises are keyed the same as the cache itself, so this always resolves to T.
-      // eslint-disable-next-line typescript/no-unsafe-type-assertion
-      cachedData = (await existing) as T;
-    } else {
-      const inflight = (async () => {
+    };
+
+    const data = await objectLoads.run(
+      objectKey,
+      async () => {
         try {
-          const data = await apiCall();
+          const fresh = await apiCall();
           if (enableLogging) {
             console.info(`object fetch [${objectKey}] → ok`);
           }
           // 3. Store with expiration metadata
-          await objectStore.put(objectKey, JSON.stringify(data), {
+          await objectStore.put(objectKey, JSON.stringify(fresh), {
             customMetadata: {
               expiresAt: Temporal.Now.instant()
                 .add({ seconds: withJitter(ttl) })
                 .toString(),
             },
           });
-          return data;
+          return fresh;
         } catch (error) {
           const waiters = objectInflightWaiters.get(objectKey) ?? 0;
           const coalition = waiters > 0 ? ` (+ ${waiters} coalesced)` : '';
@@ -202,14 +201,15 @@ export async function withObjectCache<T>(
           }
           throw error;
         } finally {
-          objectInflight.delete(objectKey);
           objectInflightWaiters.delete(objectKey);
         }
-      })();
+      },
+      onJoin,
+    );
 
-      objectInflight.set(objectKey, inflight);
-      cachedData = await inflight;
-    }
+    // Loads are keyed the same as the cache itself, so this always resolves to T.
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion
+    cachedData = data as T;
   }
 
   return cachedData;
@@ -221,7 +221,9 @@ export async function withObjectCache<T>(
  * handles by deleting the R2 keys) reaches every isolate within minutes.
  */
 export const MEMORY_CACHE_MS = 5 * 60 * 1000;
-const memoryCache = new Map<string, { expiresAt: number; items: Promise<unknown[]> }>();
+/** Finished collections only — never promises, which can't settle outside their own request. */
+const memoryCache = new Map<string, { expiresAt: number; items: unknown[] }>();
+const memoryLoads = new InflightLoads<unknown[]>();
 
 /**
  * Keeps a parsed collection in isolate memory, so repeat lookups skip the R2 read and the JSON
@@ -229,25 +231,19 @@ const memoryCache = new Map<string, { expiresAt: number; items: Promise<unknown[
  * share one load; failed or empty loads aren't kept.
  */
 async function withMemoryCache<T>(key: string, load: () => Promise<T[]>): Promise<T[]> {
-  const cached = memoryCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) {
-    // Each key only ever holds the collection its own loader produced.
-    // eslint-disable-next-line typescript/no-unsafe-type-assertion
-    return cached.items as Promise<T[]>;
+  const now = Date.now();
+  // Free expired collections even if nothing asks for them again (the map holds a dozen at most).
+  for (const [cachedKey, entry] of memoryCache) {
+    if (entry.expiresAt <= now) memoryCache.delete(cachedKey);
   }
 
-  const items = (async () => {
-    try {
-      const result = await load();
-      if (result.length === 0) memoryCache.delete(key);
-      return result;
-    } catch (error) {
-      memoryCache.delete(key);
-      throw error;
-    }
-  })();
-  memoryCache.set(key, { expiresAt: Date.now() + MEMORY_CACHE_MS, items });
-  return items;
+  const items = memoryCache.get(key)?.items ?? (await memoryLoads.run(key, load));
+  if (items.length > 0 && !memoryCache.has(key)) {
+    memoryCache.set(key, { expiresAt: Date.now() + MEMORY_CACHE_MS, items });
+  }
+  // Each key only ever holds the collection its own loader produced.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion
+  return items as T[];
 }
 
 /**

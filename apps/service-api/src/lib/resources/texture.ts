@@ -4,13 +4,16 @@ import { isEmpty, withJitter } from '@repo/utils';
 
 import type { CacheProviders } from '#lib/resources/index';
 import { CACHE_TTL, getEnableCacheLogging } from '#lib/resources/constants';
+import { InflightLoads } from '#lib/resources/inflight';
 
 /**
  * Texture PNGs kept in isolate memory. Their URLs embed a content hash, so an entry never goes
  * stale, and the whole GW2 emblem set is only a few MB. Capped anyway, oldest entry evicted first.
  */
 export const MAX_MEMORY_TEXTURES = 1024;
-const memoryTextures = new Map<string, Promise<ArrayBuffer | null>>();
+/** Finished buffers only — never promises, which can't settle outside their own request. */
+const memoryTextures = new Map<string, ArrayBuffer>();
+const textureLoads = new InflightLoads<ArrayBuffer | null>();
 
 /**
  * Returns a texture PNG from isolate memory, R2, or the GW2 render CDN (in that order).
@@ -25,21 +28,14 @@ export async function getTextureArrayBuffer(
   const cached = memoryTextures.get(url);
   if (cached) return cached;
 
-  const buffer = (async () => {
-    try {
-      const result = await loadTexture(url, objectStore);
-      if (result === null) memoryTextures.delete(url);
-      return result;
-    } catch (error) {
-      memoryTextures.delete(url);
-      throw error;
+  const buffer = await textureLoads.run(url, async () => loadTexture(url, objectStore));
+  if (buffer !== null && !memoryTextures.has(url)) {
+    if (memoryTextures.size >= MAX_MEMORY_TEXTURES) {
+      const [oldest] = memoryTextures.keys();
+      if (oldest !== undefined) memoryTextures.delete(oldest);
     }
-  })();
-  if (memoryTextures.size >= MAX_MEMORY_TEXTURES) {
-    const [oldest] = memoryTextures.keys();
-    if (oldest !== undefined) memoryTextures.delete(oldest);
+    memoryTextures.set(url, buffer);
   }
-  memoryTextures.set(url, buffer);
   return buffer;
 }
 
