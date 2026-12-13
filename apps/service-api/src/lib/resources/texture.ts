@@ -42,27 +42,27 @@ export async function getTextureArrayBuffer(
 async function loadTexture(url: string, objectStore: CacheProviders['objectStore']): Promise<ArrayBuffer | null> {
   const OBJECT_KEY = `textures:${encodeURIComponent(url)}`;
 
-  let buffer: ArrayBuffer | null;
+  // An empty body is never a valid texture, whether it's already in R2 or fresh from the CDN.
   const object = await objectStore.get(OBJECT_KEY);
-
-  if (object === null) {
-    if (getEnableCacheLogging()) console.info(`object MISS for ${OBJECT_KEY}`);
-
-    const r = await fetch(url, { headers: { 'User-Agent': 'gw2w2w.com' } });
-    if (!r.ok) return null;
-    buffer = await r.arrayBuffer();
-
-    await objectStore.put(OBJECT_KEY, buffer, {
-      customMetadata: {
-        expiresAt: Temporal.Now.instant()
-          .add({ seconds: withJitter(CACHE_TTL.immutable.kv) })
-          .toString(),
-      },
-    });
-  } else {
+  const cached = object === null ? null : await object.arrayBuffer();
+  if (cached !== null && cached.byteLength > 0) {
     if (getEnableCacheLogging()) console.info(`object HIT for ${OBJECT_KEY}`);
-    buffer = await object.arrayBuffer();
+    return cached;
   }
 
+  if (getEnableCacheLogging()) console.info(`object MISS for ${OBJECT_KEY}`);
+
+  const r = await fetch(url, { headers: { 'User-Agent': 'gw2w2w.com' } });
+  if (!r.ok) return null;
+  const buffer = await r.arrayBuffer();
+  if (buffer.byteLength === 0) return null;
+
+  await objectStore.put(OBJECT_KEY, buffer, {
+    customMetadata: {
+      expiresAt: Temporal.Now.instant()
+        .add({ seconds: withJitter(CACHE_TTL.immutable.kv) })
+        .toString(),
+    },
+  });
   return buffer;
 }
