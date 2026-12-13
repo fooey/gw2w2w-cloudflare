@@ -2,7 +2,7 @@
 /* eslint-disable no-bitwise */
 import { describe, expect, it } from 'vitest';
 
-import { getFlipsFromFlags, IMAGE_DIMENSION, renderEmblemPixels } from './pixels';
+import { getFlipsFromFlags, IMAGE_DIMENSION, premultiplyAlpha, renderEmblemPixels, unpremultiplyAlpha } from './pixels';
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
@@ -97,5 +97,30 @@ describe('renderEmblemPixels', () => {
     expect(r).toBe(0);
     expect(g).toBe(128);
     expect(b).toBe(255);
+  });
+});
+
+describe('premultiplyAlpha', () => {
+  it('scales colour by alpha, leaving opaque pixels unchanged and zeroing transparent ones', () => {
+    const data = new Uint8Array([200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 0]);
+    premultiplyAlpha(data);
+
+    expect([...data]).toStrictEqual([200, 100, 50, 255, 100, 50, 25, 128, 0, 0, 0, 0]);
+  });
+});
+
+describe('unpremultiplyAlpha', () => {
+  it('divides colour by alpha, leaving opaque pixels unchanged and zeroing transparent ones', () => {
+    const data = new Uint8Array([200, 100, 50, 255, 100, 50, 25, 128, 9, 9, 9, 0]);
+    unpremultiplyAlpha(data);
+
+    expect([...data]).toStrictEqual([200, 100, 50, 255, 199, 100, 50, 128, 0, 0, 0, 0]);
+  });
+
+  it('clamps colour that a resampling overshoot pushed past alpha', () => {
+    const data = new Uint8Array([200, 0, 0, 100]);
+    unpremultiplyAlpha(data);
+
+    expect([...data]).toStrictEqual([255, 0, 0, 100]);
   });
 });
