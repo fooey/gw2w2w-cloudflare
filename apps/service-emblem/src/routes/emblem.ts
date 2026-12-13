@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import type { EmblemSize } from '@repo/emblem-renderer';
 import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, resizeEmblemWebp } from '@repo/emblem-renderer';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { validateArenaNetUuid } from '@repo/utils';
@@ -143,25 +144,30 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
       // layer, colour and texture lookups. A derived size expires with the render it came from,
       // so a guild's new emblem is never served stale for longer than one TTL.
       const baseKey = emblemCacheKey(guildId, DEFAULT_EMBLEM_SIZE);
-      let base = size === DEFAULT_EMBLEM_SIZE ? null : await readCachedEmblem(objectStore, baseKey);
+      const cachedBase = size === DEFAULT_EMBLEM_SIZE ? null : await readCachedEmblem(objectStore, baseKey);
+      const resizedFromCache = cachedBase ? resizeCachedBase(cachedBase, size) : null;
 
-      if (base) {
+      if (resizedFromCache) {
         if (getEnableCacheLogging()) console.info(`r2 HIT for ${baseKey}, resizing to ${size}`);
-      } else {
-        try {
-          base = {
-            bytes: await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders),
-            expiresAt: newEmblemExpiry(),
-          };
-        } catch (error: unknown) {
-          if (error instanceof HttpError) {
-            return Response.json({ error: { message: error.message, status: error.status } }, { status: error.status });
-          }
-
-          throw error;
-        }
-        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, base));
+        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resizedFromCache));
+        return webpResponse(resizedFromCache.bytes);
       }
+
+      let base: CachedEmblem;
+      try {
+        base = {
+          bytes: await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders),
+          expiresAt: newEmblemExpiry(),
+        };
+      } catch (error: unknown) {
+        if (error instanceof HttpError) {
+          return Response.json({ error: { message: error.message, status: error.status } }, { status: error.status });
+        }
+
+        throw error;
+      }
+      // Also replaces a cached 128px entry that couldn't be decoded.
+      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, base));
 
       if (size === DEFAULT_EMBLEM_SIZE) return webpResponse(base.bytes);
 
@@ -173,4 +179,17 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
 function webpResponse(bytes: Uint8Array): Response {
   return new Response(bytes, { headers: { 'Content-Type': 'image/webp' } });
+}
+
+/**
+ * Resizes a cached 128px emblem, keeping its expiry. Returns null if its bytes can't be decoded,
+ * so the route renders afresh instead of failing until the bad entry expires.
+ */
+function resizeCachedBase(base: CachedEmblem, size: EmblemSize): CachedEmblem | null {
+  try {
+    return { bytes: resizeEmblemWebp(base.bytes, size), expiresAt: base.expiresAt };
+  } catch (error: unknown) {
+    console.warn(`cached 128px emblem could not be resized to ${size}; rendering afresh:`, error);
+    return null;
+  }
 }
