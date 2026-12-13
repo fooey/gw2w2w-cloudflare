@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CacheProviders } from '#lib/resources/index';
 
-import { MEMORY_CACHE_MS, withFilteredObjectCache } from './cache-wrapper';
+import { MEMORY_CACHE_MS, MIN_MEMORY_CACHE_TTL_SECONDS, withFilteredObjectCache } from './cache-wrapper';
 
 interface Item {
   id: number;
@@ -86,6 +86,17 @@ describe('withFilteredObjectCache memory cache', () => {
     const apiCall = makeApiCall();
     await withFilteredObjectCache(key, 'all', apiCall, providers);
     await withFilteredObjectCache(key, 'all', apiCall, providers);
+
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips memory for collections with a TTL under MIN_MEMORY_CACHE_TTL_SECONDS', async () => {
+    const key = uniqueKey();
+    const { get, providers } = makeProviders([{ id: 1 }]);
+    const apiCall = makeApiCall();
+    const config = { ttl: MIN_MEMORY_CACHE_TTL_SECONDS - 1 };
+    await withFilteredObjectCache(key, 'all', apiCall, providers, config);
+    await withFilteredObjectCache(key, 'all', apiCall, providers, config);
 
     expect(get).toHaveBeenCalledTimes(2);
   });

@@ -216,11 +216,15 @@ export async function withObjectCache<T>(
 }
 
 /**
- * How long a parsed collection stays in isolate memory. Every collection's R2 TTL is at least a
- * day, so this barely adds staleness; it's kept short so a game patch (which the build watcher
- * handles by deleting the R2 keys) reaches every isolate within minutes.
+ * How long a parsed collection stays in isolate memory. Kept short so a game patch (which the
+ * build watcher handles by deleting the R2 keys) reaches every isolate within minutes.
  */
 export const MEMORY_CACHE_MS = 5 * 60 * 1000;
+/**
+ * Collections whose R2 TTL is shorter than this skip the memory cache, which could add up to
+ * MEMORY_CACHE_MS of staleness on top of their TTL (e.g. wvw-matches.json, 5 minutes).
+ */
+export const MIN_MEMORY_CACHE_TTL_SECONDS = 60 * 60;
 /** Finished collections only — never promises, which can't settle outside their own request. */
 const memoryCache = new Map<string, { expiresAt: number; items: unknown[] }>();
 const memoryLoads = new InflightLoads<unknown[]>();
@@ -271,10 +275,9 @@ export async function withFilteredObjectCache<T extends { id: number | string }>
   cacheProviders: CacheProviders,
   config: CacheConfig = {},
 ): Promise<T[]> {
-  const allItems = await withMemoryCache(
-    objectKey,
-    async () => (await withObjectCache(objectKey, apiCall, cacheProviders, config)) ?? [],
-  );
+  const { ttl = CACHE_TTL.patch.kv } = config;
+  const loadAll = async () => (await withObjectCache(objectKey, apiCall, cacheProviders, config)) ?? [];
+  const allItems = ttl >= MIN_MEMORY_CACHE_TTL_SECONDS ? await withMemoryCache(objectKey, loadAll) : await loadAll();
 
   if (ids === 'all') {
     return allItems;
