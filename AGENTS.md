@@ -190,9 +190,10 @@ curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 
 All TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
 
-### Isolate memory (service-api)
+### Isolate memory (both services)
 
 - `withFilteredObjectCache` keeps each parsed collection (`colors.json`, emblem layer files, WvW collections) in memory for `MEMORY_CACHE_MS` (5 min), so a game patch reaches every isolate within minutes of the build watcher deleting the R2 keys
+- `getTextureArrayBuffer` keeps texture PNGs in memory (content-hashed URLs never go stale), capped at `MAX_MEMORY_TEXTURES`
 - Isolates can be evicted at any time, so these are only shortcuts in front of R2: never make one the only copy of anything, and don't cache failed or empty results
 
 ### Browser-side (designer)

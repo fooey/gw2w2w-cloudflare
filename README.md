@@ -123,7 +123,7 @@ With the emblem spec in hand, `service-emblem` fires three parallel requests thr
 Each of these checks R2 first; only on a miss does `service-api` call `api.guildwars2.com`. `service-api` also keeps each parsed collection (`colors.json`, the emblem layer files) in isolate memory for 5 minutes, so on a warm isolate these lookups skip R2 and the JSON parse entirely.
 
 **6. Texture fetch**
-From the layer definitions, `service-emblem` resolves the actual grayscale texture URLs (ArenaNet render URLs) and fetches the image buffers — again R2-cached (static, year-long TTL). Background uses index `[0]`; foreground uses indices `[1, 2]` (primary and secondary fill layers).
+From the layer definitions, `service-emblem` resolves the actual grayscale texture URLs (ArenaNet render URLs) and fetches the image buffers — again R2-cached (static, year-long TTL), and kept in isolate memory too (the URLs embed a content hash, so they never go stale; capped at 1,024 textures). Background uses index `[0]`; foreground uses indices `[1, 2]` (primary and secondary fill layers).
 
 **7. Render**
 `renderEmblem()` from `packages/emblem-renderer` composites the layers in memory:
@@ -144,6 +144,9 @@ The rendered WebP bytes are written to R2 under `emblems:4BBB52AA-…:128` (or t
 
 **Service Bindings for Worker-to-Worker communication**
 `service-emblem` calls `service-api` via a [Cloudflare Service Binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) rather than an HTTP fetch. This bypasses the network stack entirely — the call is dispatched in the same Cloudflare data center with no round-trip latency. Combined with [Hono RPC](https://hono.dev/docs/guides/rpc), the call site is fully type-safe end-to-end with no generated client code or OpenAPI spec required.
+
+**Isolate-memory caches in front of R2**
+Workers reuse an isolate across many requests, including concurrent ones, but an isolate can be evicted at any time and each data center runs its own. So the in-memory layers (parsed collections in `service-api`, texture PNGs) are only ever a shortcut in front of R2: a miss falls through to exactly the R2 path. They pay off most on bursts, such as a page that shows several guild emblems at once, whose requests land on the same isolate and share one `colors.json` read and the background textures.
 
 **R2 for blobs, KV for lookups**
 KV is optimised for small, frequently-read key-value pairs (≤25MB, globally replicated). R2 is used for everything binary: grayscale textures, rendered WebP emblems, and large JSON collections (WvW match data, guild lists). This keeps KV fast and cheap while R2 handles bulk storage with no egress fees.
