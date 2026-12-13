@@ -157,7 +157,7 @@ Static GW2 game data (colors, objectives, abilities, ranks, upgrades, emblem lay
 
 1. A Cron Trigger fires every 15 minutes (`*/15 * * * *`) and calls `checkBuildId` in `src/cron/buildWatcher.ts`
 2. `checkBuildId` fetches `GET /v2/build` and compares the returned ID against `meta:build_id` in KV
-3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, updates the stored build ID, returns `true`
+3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, clears them from that isolate's memory cache (so the warm-up below reads R2 rather than its own pre-patch copies), updates the stored build ID, returns `true`
 4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
 
 **To add a new build-invalidated resource**, edit `src/cron/buildWatcher.ts` only:

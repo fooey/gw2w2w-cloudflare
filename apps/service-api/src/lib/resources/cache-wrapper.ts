@@ -247,6 +247,14 @@ async function withMemoryCache<T>(key: string, load: () => Promise<T[]>): Promis
 }
 
 /**
+ * Drops collections from this isolate's memory cache, so the next lookup reads R2 (and refills it
+ * from upstream if the object is gone). Other isolates keep their copies until MEMORY_CACHE_MS.
+ */
+export function clearMemoryCache(keys: readonly string[]): void {
+  for (const key of keys) memoryCache.delete(key);
+}
+
+/**
  * Wrapper for APIs that return arrays and need filtering by ID
  *
  * @param objectKey - Object storage key
