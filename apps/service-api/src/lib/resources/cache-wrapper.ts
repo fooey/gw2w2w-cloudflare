@@ -216,6 +216,41 @@ export async function withObjectCache<T>(
 }
 
 /**
+ * How long a parsed collection stays in isolate memory. Every collection's R2 TTL is at least a
+ * day, so this barely adds staleness; it's kept short so a game patch (which the build watcher
+ * handles by deleting the R2 keys) reaches every isolate within minutes.
+ */
+export const MEMORY_CACHE_MS = 5 * 60 * 1000;
+const memoryCache = new Map<string, { expiresAt: number; items: Promise<unknown[]> }>();
+
+/**
+ * Keeps a parsed collection in isolate memory, so repeat lookups skip the R2 read and the JSON
+ * parse (colors.json is ~650 KB, and one emblem render looks up three colours). Concurrent callers
+ * share one load; failed or empty loads aren't kept.
+ */
+async function withMemoryCache<T>(key: string, load: () => Promise<T[]>): Promise<T[]> {
+  const cached = memoryCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    // Each key only ever holds the collection its own loader produced.
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion
+    return cached.items as Promise<T[]>;
+  }
+
+  const items = (async () => {
+    try {
+      const result = await load();
+      if (result.length === 0) memoryCache.delete(key);
+      return result;
+    } catch (error) {
+      memoryCache.delete(key);
+      throw error;
+    }
+  })();
+  memoryCache.set(key, { expiresAt: Date.now() + MEMORY_CACHE_MS, items });
+  return items;
+}
+
+/**
  * Wrapper for APIs that return arrays and need filtering by ID
  *
  * @param objectKey - Object storage key
@@ -232,7 +267,10 @@ export async function withFilteredObjectCache<T extends { id: number | string }>
   cacheProviders: CacheProviders,
   config: CacheConfig = {},
 ): Promise<T[]> {
-  const allItems = (await withObjectCache(objectKey, apiCall, cacheProviders, config)) ?? [];
+  const allItems = await withMemoryCache(
+    objectKey,
+    async () => (await withObjectCache(objectKey, apiCall, cacheProviders, config)) ?? [],
+  );
 
   if (ids === 'all') {
     return allItems;

@@ -120,7 +120,7 @@ With the emblem spec in hand, `service-emblem` fires three parallel requests thr
 - `GET /gw2/emblem/foreground/{id}` — fetches the foreground layer definition (two layers: primary + secondary), R2-cached
 - `GET /gw2/color/{id}` × N — fetches each unique color definition (RGB + material info), R2-cached with a year-long TTL (color data never changes)
 
-Each of these checks R2 first; only on a miss does `service-api` call `api.guildwars2.com`.
+Each of these checks R2 first; only on a miss does `service-api` call `api.guildwars2.com`. `service-api` also keeps each parsed collection (`colors.json`, the emblem layer files) in isolate memory for 5 minutes, so on a warm isolate these lookups skip R2 and the JSON parse entirely.
 
 **6. Texture fetch**
 From the layer definitions, `service-emblem` resolves the actual grayscale texture URLs (ArenaNet render URLs) and fetches the image buffers — again R2-cached (static, year-long TTL). Background uses index `[0]`; foreground uses indices `[1, 2]` (primary and secondary fill layers).
