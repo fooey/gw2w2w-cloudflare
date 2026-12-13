@@ -1,10 +1,10 @@
 import { PhotonImage } from '@cf-wasm/photon';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Color, Guild } from '@repo/service-api/types';
 
 import type { ColorRGB } from './pixels';
-import { renderEmblem, renderEmblemLayers, resizeEmblemImage } from './index';
+import { encodeEmblemWebp, renderEmblem, renderEmblemLayers } from './index';
 import { IMAGE_DIMENSION } from './pixels';
 
 function expectDefined<T>(value: T | undefined): T {
@@ -49,28 +49,35 @@ function makeBgMaskBuffer(topLeft: number, topRight: number, bottomLeft: number,
   return pngBufferFromPixels(data, 2, 2);
 }
 
-describe('resizeEmblemImage', () => {
-  it('returns the same image reference when size equals IMAGE_DIMENSION', () => {
-    const image = new PhotonImage(
-      new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4),
-      IMAGE_DIMENSION,
-      IMAGE_DIMENSION,
-    );
+function makeBlankImage(): PhotonImage {
+  return new PhotonImage(new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4), IMAGE_DIMENSION, IMAGE_DIMENSION);
+}
 
-    expect(resizeEmblemImage(image, IMAGE_DIMENSION)).toBe(image);
+function decodedSize(webp: Uint8Array): [number, number] {
+  const image = PhotonImage.new_from_byteslice(webp);
+  return [image.get_width(), image.get_height()];
+}
+
+describe('encodeEmblemWebp', () => {
+  it('encodes at IMAGE_DIMENSION without resizing', () => {
+    const webp = encodeEmblemWebp(makeBlankImage(), IMAGE_DIMENSION);
+
+    expect(decodedSize(webp)).toStrictEqual([IMAGE_DIMENSION, IMAGE_DIMENSION]);
   });
 
-  it('resizes to the requested EmblemSize when different from IMAGE_DIMENSION', () => {
-    const image = new PhotonImage(
-      new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4),
-      IMAGE_DIMENSION,
-      IMAGE_DIMENSION,
-    );
-    const resized = resizeEmblemImage(image, 16);
+  it('resizes to the requested EmblemSize before encoding', () => {
+    const webp = encodeEmblemWebp(makeBlankImage(), 16);
 
-    expect(resized).not.toBe(image);
-    expect(resized.get_width()).toBe(16);
-    expect(resized.get_height()).toBe(16);
+    expect(decodedSize(webp)).toStrictEqual([16, 16]);
+  });
+
+  it("frees its resized copy and leaves the caller's image usable", () => {
+    const image = makeBlankImage();
+    const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
+    encodeEmblemWebp(image, 16);
+
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(image.get_width()).toBe(IMAGE_DIMENSION);
   });
 });
 
@@ -173,6 +180,19 @@ describe('renderEmblemLayers', () => {
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([10, 20, 30]);
     expect(readPixel(raw, 2, 0, 1)).toStrictEqual([10, 20, 30]);
     expect(readPixel(raw, 2, 1, 1)).toStrictEqual([10, 20, 30]);
+  });
+
+  it('frees every decoded layer image and returns a live result', () => {
+    const layerBuf = makeBgMaskBuffer(255, 255, 255, 255);
+    const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
+    const result = renderEmblemLayers(layerBuf, layerBuf, layerBuf, {
+      bgRGB: [0, 0, 0],
+      fg1RGB: [0, 0, 0],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect(dispose).toHaveBeenCalledTimes(3);
+    expect(result.get_width()).toBe(2);
   });
 });
 
