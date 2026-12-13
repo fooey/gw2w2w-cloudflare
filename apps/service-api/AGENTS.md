@@ -46,6 +46,7 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 - **Request coalescing:** Module-scope `Map` objects (`kvInflight`, `objectInflight`) deduplicate concurrent fetches for the same key
 - **Memory cache:** `withFilteredObjectCache` keeps parsed collections in isolate memory for `MEMORY_CACHE_MS`, and `getTextureArrayBuffer` keeps texture PNGs (capped). Both are shortcuts in front of R2 (isolates can be evicted at any time) and skip failed or empty results. Callers must treat a returned texture buffer as read-only: it's shared across requests
 - **Stale fallback:** On upstream 429, `withObjectCache` returns stale R2 data if available rather than failing
+- **Cache logging is off in tests:** `src/vitest-setup.ts` mocks `getEnableCacheLogging()` to `false` for every test file; production keeps it on
 
 ## Entry Point (`index.ts`)
 
