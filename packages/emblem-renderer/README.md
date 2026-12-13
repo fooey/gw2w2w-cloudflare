@@ -12,6 +12,8 @@ Used by both `service-emblem` (server-side WASM) and `gw2w2w` (client-side WASM)
 | `./pixels`  | `renderEmblemPixels`, `getFlipsFromFlags` — pure pixel math, zero platform deps |
 | `./sizes`   | `EMBLEM_SIZES`, `DEFAULT_EMBLEM_SIZE` (128), `EmblemSize` type                  |
 
+`./pixels` also exports `premultiplyAlpha` / `unpremultiplyAlpha`, which `encodeEmblemWebp` wraps around Photon's resize.
+
 ## How It Works
 
 1. **Decode** background and foreground layer textures into RGBA pixel arrays

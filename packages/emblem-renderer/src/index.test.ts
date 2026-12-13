@@ -29,6 +29,10 @@ function readAlpha(raw: Uint8Array, width: number, x: number, y: number): number
   return expectDefined(raw[(y * width + x) * 4 + 3]);
 }
 
+function isPartlyTransparent(alpha: number): boolean {
+  return alpha > 0 && alpha < 255;
+}
+
 function makeColor(id: number, rgb: ColorRGB): Color {
   const [r, g, b] = rgb;
   const material: Color['cloth'] = { brightness: 0, contrast: 0, hue: 0, saturation: 0, lightness: 0, rgb: [r, g, b] };
@@ -71,13 +75,31 @@ describe('encodeEmblemWebp', () => {
     expect(decodedSize(webp)).toStrictEqual([16, 16]);
   });
 
-  it("frees its resized copy and leaves the caller's image usable", () => {
+  it("frees the images it creates and leaves the caller's image usable", () => {
     const image = makeBlankImage();
     const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
     encodeEmblemWebp(image, 16);
 
-    expect(dispose).toHaveBeenCalledTimes(1);
+    // premultiplied copy, resized image, unpremultiplied output
+    expect(dispose).toHaveBeenCalledTimes(3);
     expect(image.get_width()).toBe(IMAGE_DIMENSION);
+  });
+
+  it.each([48, 512] as const)('keeps full colour on partially transparent edge pixels at %ipx', (size) => {
+    // Left half opaque red, right half transparent black (the compositor's empty pixel).
+    const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4);
+    for (let y = 0; y < IMAGE_DIMENSION; y++) {
+      for (let x = 0; x < IMAGE_DIMENSION / 2; x++) data.set([255, 0, 0, 255], (y * IMAGE_DIMENSION + x) * 4);
+    }
+    const webp = encodeEmblemWebp(new PhotonImage(data, IMAGE_DIMENSION, IMAGE_DIMENSION), size);
+    const raw = PhotonImage.new_from_byteslice(webp).get_raw_pixels();
+    const edge = Array.from({ length: size }, (_, x) => x).filter((x) =>
+      isPartlyTransparent(readAlpha(raw, size, x, size / 2)),
+    );
+    const edgeColours = edge.map((x) => readPixel(raw, size, x, size / 2));
+
+    expect(edge).not.toHaveLength(0);
+    expect(edgeColours).toStrictEqual(edge.map(() => [255, 0, 0]));
   });
 });
 

@@ -6,7 +6,7 @@ import type { Color, Guild } from '@repo/service-api/types';
 
 import type { ColorRGB, DecodedLayer, RenderOptions } from './pixels';
 import type { EmblemSize } from './sizes';
-import { getFlipsFromFlags, IMAGE_DIMENSION, renderEmblemPixels } from './pixels';
+import { getFlipsFromFlags, IMAGE_DIMENSION, premultiplyAlpha, renderEmblemPixels, unpremultiplyAlpha } from './pixels';
 
 export type { DecodedLayer, RenderOptions } from './pixels';
 export { type ColorRGB, renderEmblemPixels } from './pixels';
@@ -24,13 +24,22 @@ type DeepReadonly<T> = T extends readonly [unknown, ...unknown[]]
       : T;
 
 /**
- * Encodes a composited emblem as WebP at `size`, resizing first if needed. Frees the resized
- * copy it makes; the caller still owns `image` and must free it.
+ * Encodes a composited emblem as WebP at `size`, resizing first if needed. The resize runs on
+ * premultiplied alpha so partly transparent edges keep their colour (see premultiplyAlpha).
+ * Frees every image it creates; the caller still owns `image` and must free it.
  */
 export function encodeEmblemWebp(image: Readonly<PhotonImage>, size: EmblemSize): Uint8Array {
   if (size === IMAGE_DIMENSION) return image.get_bytes_webp();
-  using resized = resize(image, size, size, SamplingFilter.CatmullRom);
-  return resized.get_bytes_webp();
+
+  const pixels = image.get_raw_pixels();
+  premultiplyAlpha(pixels);
+  using premultiplied = new PhotonImage(pixels, image.get_width(), image.get_height());
+  using resized = resize(premultiplied, size, size, SamplingFilter.CatmullRom);
+
+  const resizedPixels = resized.get_raw_pixels();
+  unpremultiplyAlpha(resizedPixels);
+  using output = new PhotonImage(resizedPixels, size, size);
+  return output.get_bytes_webp();
 }
 
 /**

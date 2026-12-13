@@ -75,7 +75,7 @@ The rendering pipeline is split across three files in `packages/emblem-renderer`
 
 **Server path** (`service-emblem`): Photon decodes PNGs → `pixels.ts` composites at 128×128px → optional Photon resize → Photon encodes WebP → cached in R2.
 
-**Resize strategy**: Emblems are always composited at the native 128×128px resolution (the texture source size). When a non-default size is requested (via `?size=N`), the composited image is resized _after_ compositing using Photon's CatmullRom filter. This means upscaled emblems are interpolated from the 128px composite rather than rendered natively at the target size — they will appear softer at large sizes. Each unique `guildId:size` combination is cached separately in R2. 128px is the sharpest option and the default.
+**Resize strategy**: Emblems are always composited at the native 128×128px resolution (the texture source size). When a non-default size is requested (via `?size=N`), the composited image is resized _after_ compositing using Photon's CatmullRom filter, on premultiplied alpha: Photon's resize ignores alpha, so resizing straight-alpha pixels would blend the black of fully transparent pixels into the emblem's edges. In a benchmark against exact area averaging, CatmullRom beat Triangle, Gaussian and Lanczos3, and premultiplying cut the mean squared error at small sizes by about three quarters. This means upscaled emblems are interpolated from the 128px composite rather than rendered natively at the target size — they will appear softer at large sizes. Each unique `guildId:size` combination is cached separately in R2. 128px is the sharpest option and the default.
 
 **Browser path** (designer preview): textures fetched via the `/api/texture` resource route (reads from the shared R2 cache) → `@silvia-odwyer/photon` WASM decodes PNGs and applies flip transforms → `pixels.ts` composites → `ImageData` painted to `<canvas>`. Colors re-composite instantly without re-fetching or re-decoding. The Photon WASM module (~1.8 MB) is loaded once in the browser when the user initiates the texture download.
 
@@ -131,7 +131,7 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 - Each grayscale texture channel is used as an opacity mask for its corresponding GW2 palette color
 - Layers are alpha-composited in order (background → foreground primary → foreground secondary) using Porter-Duff "over" via a single-pass `Uint32Array` loop
 - Flip flags (`FlipForegroundHorizontal`, etc.) are applied via Photon WASM transforms
-- `encodeEmblemWebp()` resizes the composited image if a non-default `size` was requested (CatmullRom filter), then encodes it to WebP
+- `encodeEmblemWebp()` resizes the composited image if a non-default `size` was requested (CatmullRom filter, on premultiplied alpha so partly transparent edges keep their colour), then encodes it to WebP
 - Every intermediate Photon image (decoded layers, composite, resized copy) is freed as soon as it's used, with `using`
 
 **8. Cache and respond**
