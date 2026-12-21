@@ -48,6 +48,10 @@ describe('readCachedEmblem', () => {
     await expect(readCachedEmblem(makeStore({ bytes: [1] }), 'k')).resolves.toBeNull();
   });
 
+  it('treats an unparseable expiry as missing', async () => {
+    await expect(readCachedEmblem(makeStore({ bytes: [1], expiresAt: 'not-a-date' }), 'k')).resolves.toBeNull();
+  });
+
   it('treats an empty R2 body as missing', async () => {
     const expiresAt = new Date(Date.now() + DAY_MS).toISOString();
 
