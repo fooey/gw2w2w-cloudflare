@@ -58,7 +58,7 @@ function makeBlankImage(): PhotonImage {
 }
 
 function decodedSize(webp: Uint8Array): [number, number] {
-  const image = PhotonImage.new_from_byteslice(webp);
+  using image = PhotonImage.new_from_byteslice(webp);
   return [image.get_width(), image.get_height()];
 }
 
@@ -104,6 +104,14 @@ describe('encodeEmblemWebp', () => {
 });
 
 describe('resizeEmblemWebp', () => {
+  it('returns the input bytes unchanged at IMAGE_DIMENSION without decoding', () => {
+    const base = new Uint8Array([1, 2, 3]);
+    const decode = vi.spyOn(PhotonImage, 'new_from_byteslice');
+
+    expect(resizeEmblemWebp(base, IMAGE_DIMENSION)).toBe(base);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
   it('gives the same bytes as resizing the original render', () => {
     // Varied colour and partial alpha everywhere, so any loss in the WebP round trip would show.
     const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4).map((_, i) => (i * 7) % 256);

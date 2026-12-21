@@ -24,6 +24,21 @@ type DeepReadonly<T> = T extends readonly [unknown, ...unknown[]]
       : T;
 
 /**
+ * Resizes `image` on premultiplied alpha and returns straight-alpha RGBA bytes.
+ * Kept in its own function so the temporary WASM images (`premultiplied`, `resized`) are freed
+ * before `encodeEmblemWebp` allocates the output image and encodes WebP.
+ */
+function resizePremultipliedPixels(image: Readonly<PhotonImage>, size: EmblemSize): Uint8Array {
+  const pixels = image.get_raw_pixels();
+  premultiplyAlpha(pixels);
+  using premultiplied = new PhotonImage(pixels, image.get_width(), image.get_height());
+  using resized = resize(premultiplied, size, size, SamplingFilter.CatmullRom);
+  const resizedPixels = resized.get_raw_pixels();
+  unpremultiplyAlpha(resizedPixels);
+  return resizedPixels;
+}
+
+/**
  * Encodes a composited emblem as WebP at `size`, resizing first if needed. The resize runs on
  * premultiplied alpha so partly transparent edges keep their colour (see premultiplyAlpha).
  * Frees every image it creates; the caller still owns `image` and must free it.
@@ -31,13 +46,7 @@ type DeepReadonly<T> = T extends readonly [unknown, ...unknown[]]
 export function encodeEmblemWebp(image: Readonly<PhotonImage>, size: EmblemSize): Uint8Array {
   if (size === IMAGE_DIMENSION) return image.get_bytes_webp();
 
-  const pixels = image.get_raw_pixels();
-  premultiplyAlpha(pixels);
-  using premultiplied = new PhotonImage(pixels, image.get_width(), image.get_height());
-  using resized = resize(premultiplied, size, size, SamplingFilter.CatmullRom);
-
-  const resizedPixels = resized.get_raw_pixels();
-  unpremultiplyAlpha(resizedPixels);
+  const resizedPixels = resizePremultipliedPixels(image, size);
   using output = new PhotonImage(resizedPixels, size, size);
   return output.get_bytes_webp();
 }
@@ -48,6 +57,7 @@ export function encodeEmblemWebp(image: Readonly<PhotonImage>, size: EmblemSize)
  * or re-compositing anything.
  */
 export function resizeEmblemWebp(webp: Uint8Array, size: EmblemSize): Uint8Array {
+  if (size === IMAGE_DIMENSION) return webp;
   using image = PhotonImage.new_from_byteslice(webp);
   return encodeEmblemWebp(image, size);
 }
