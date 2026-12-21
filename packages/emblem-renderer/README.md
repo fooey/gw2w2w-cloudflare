@@ -8,9 +8,11 @@ Used by both `service-emblem` (server-side WASM) and `gw2w2w` (client-side WASM)
 
 | Export      | Description                                                                     |
 | ----------- | ------------------------------------------------------------------------------- |
-| `.` (index) | `renderEmblem`, `renderEmblemLayers`, `resizeEmblemImage`                       |
+| `.` (index) | `renderEmblem`, `renderEmblemLayers`, `encodeEmblemWebp`, `resizeEmblemWebp`    |
 | `./pixels`  | `renderEmblemPixels`, `getFlipsFromFlags` — pure pixel math, zero platform deps |
 | `./sizes`   | `EMBLEM_SIZES`, `DEFAULT_EMBLEM_SIZE` (128), `EmblemSize` type                  |
+
+`./pixels` also exports `premultiplyAlpha` / `unpremultiplyAlpha`, which `encodeEmblemWebp` wraps around Photon's resize.
 
 ## How It Works
 

@@ -5,7 +5,7 @@ import type { EmblemSize } from '@repo/emblem-renderer';
 import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import type { Color, Emblem, Guild } from '@repo/service-api/types';
-import { DEFAULT_EMBLEM_SIZE, renderEmblem, resizeEmblemImage } from '@repo/emblem-renderer';
+import { DEFAULT_EMBLEM_SIZE, encodeEmblemWebp, renderEmblem } from '@repo/emblem-renderer';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
 import type { CloudflareEnv } from '#index';
@@ -60,12 +60,19 @@ export async function getEmblemLayer(
   return parseResponse(emblemLayerApi.$get({ param: { layer, emblemId: emblemId.toString() } }));
 }
 
+export interface RenderedEmblem {
+  /** Rendered 128px WebP, always produced so the route can cache it as the resize base. */
+  readonly base: Uint8Array;
+  /** WebP at the requested size (the same buffer as `base` when size is 128). */
+  readonly bytes: Uint8Array;
+}
+
 export async function getEmblemBytesByGuildId(
   apiClient: ApiClient,
   guildId: string,
   cacheProviders: ReturnType<typeof createCacheProviders>,
   size: EmblemSize = DEFAULT_EMBLEM_SIZE,
-): Promise<Uint8Array> {
+): Promise<RenderedEmblem> {
   let guild: Guild;
 
   try {
@@ -81,7 +88,10 @@ export async function getEmblemBytesByGuildId(
     throw new HttpError(404, 'Guild emblem not found');
   }
 
-  return getEmblemBytes(apiClient, guild.emblem, cacheProviders, size);
+  using emblem = await renderEmblemImage(apiClient, guild.emblem, cacheProviders);
+  const base = encodeEmblemWebp(emblem, DEFAULT_EMBLEM_SIZE);
+  const bytes = size === DEFAULT_EMBLEM_SIZE ? base : encodeEmblemWebp(emblem, size);
+  return { base, bytes };
 }
 
 async function fetchLayerTextures(
@@ -96,12 +106,11 @@ async function fetchLayerTextures(
   );
 }
 
-export async function getEmblemBytes(
+async function renderEmblemImage(
   apiClient: ApiClient,
   guildEmblem: NonNullable<Guild['emblem']>,
   cacheProviders: ReturnType<typeof createCacheProviders>,
-  size: EmblemSize = DEFAULT_EMBLEM_SIZE,
-): Promise<Uint8Array> {
+): Promise<ReturnType<typeof renderEmblem>> {
   const { objectStore } = cacheProviders;
   const backgroundId = guildEmblem.background.id;
   const foregroundId = guildEmblem.foreground.id;
@@ -121,8 +130,15 @@ export async function getEmblemBytes(
   const fgBuf1 = fgBufs?.[0] ?? null;
   const fgBuf2 = fgBufs?.[1] ?? null;
 
-  const emblem = renderEmblem(guildEmblem, colors, bgBuf, fgBuf1, fgBuf2);
-  const output = resizeEmblemImage(emblem, size);
+  return renderEmblem(guildEmblem, colors, bgBuf, fgBuf1, fgBuf2);
+}
 
-  return output.get_bytes_webp();
+export async function getEmblemBytes(
+  apiClient: ApiClient,
+  guildEmblem: NonNullable<Guild['emblem']>,
+  cacheProviders: ReturnType<typeof createCacheProviders>,
+  size: EmblemSize = DEFAULT_EMBLEM_SIZE,
+): Promise<Uint8Array> {
+  using emblem = await renderEmblemImage(apiClient, guildEmblem, cacheProviders);
+  return encodeEmblemWebp(emblem, size);
 }
