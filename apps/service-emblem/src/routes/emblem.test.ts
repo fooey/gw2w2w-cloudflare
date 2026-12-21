@@ -9,7 +9,10 @@ import { serviceEmblemRoute } from './emblem';
 
 vi.mock(import('#lib/api'), async (importOriginal) => ({
   ...(await importOriginal()),
-  getEmblemBytesByGuildId: vi.fn<typeof getEmblemBytesByGuildId>(async () => new Uint8Array([128])),
+  getEmblemBytesByGuildId: vi.fn<typeof getEmblemBytesByGuildId>(async (_api, _guild, _cache, size = 128) => ({
+    base: new Uint8Array([128]),
+    bytes: new Uint8Array([size]),
+  })),
 }));
 vi.mock(import('@repo/emblem-renderer'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -84,6 +87,7 @@ describe('guild emblem route', () => {
 
     expect(result.body).toStrictEqual([48]);
     expect(getEmblemBytesByGuildId).toHaveBeenCalledTimes(1);
+    expect(resizeEmblemWebp).not.toHaveBeenCalled();
     expect(base).toMatchObject({ key: `emblems:${GUILD}:128`, bytes: [128] });
     expect(derived).toStrictEqual({ key: `emblems:${GUILD}:48`, bytes: [48], expiresAt: base?.expiresAt });
   });

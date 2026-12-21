@@ -8,6 +8,7 @@ import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { validateArenaNetUuid } from '@repo/utils';
 
 import type { CloudflareEnv } from '#index';
+import type { RenderedEmblem } from '#lib/api';
 import type { CachedEmblem } from '#lib/emblem-cache';
 import { getApiClient, getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
 import { emblemCacheKey, newEmblemExpiry, readCachedEmblem, writeCachedEmblem } from '#lib/emblem-cache';
@@ -153,12 +154,9 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return webpResponse(resizedFromCache.bytes);
       }
 
-      let base: CachedEmblem;
+      let rendered: RenderedEmblem;
       try {
-        base = {
-          bytes: await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders),
-          expiresAt: newEmblemExpiry(),
-        };
+        rendered = await getEmblemBytesByGuildId(apiClient, guildId, cacheProviders, size);
       } catch (error: unknown) {
         if (error instanceof HttpError) {
           return Response.json({ error: { message: error.message, status: error.status } }, { status: error.status });
@@ -166,14 +164,15 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
         throw error;
       }
+
+      const expiresAt = newEmblemExpiry();
       // Also replaces a cached 128px entry that couldn't be decoded.
-      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, base));
+      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, { bytes: rendered.base, expiresAt }));
 
-      if (size === DEFAULT_EMBLEM_SIZE) return webpResponse(base.bytes);
-
-      const resized: CachedEmblem = { bytes: resizeEmblemWebp(base.bytes, size), expiresAt: base.expiresAt };
-      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resized));
-      return webpResponse(resized.bytes);
+      if (size !== DEFAULT_EMBLEM_SIZE) {
+        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, { bytes: rendered.bytes, expiresAt }));
+      }
+      return webpResponse(rendered.bytes);
     },
   );
 
