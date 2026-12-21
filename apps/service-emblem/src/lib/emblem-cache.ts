@@ -32,7 +32,10 @@ export async function readCachedEmblem(objectStore: EmblemStore, key: string): P
   const expiresAtTimestamp = Date.parse(expiresAt);
   if (!Number.isFinite(expiresAtTimestamp) || expiresAtTimestamp <= Date.now()) return null;
 
-  return { bytes: new Uint8Array(await object.arrayBuffer()), expiresAt };
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  if (bytes.byteLength === 0) return null;
+
+  return { bytes, expiresAt };
 }
 
 export async function writeCachedEmblem(objectStore: EmblemStore, key: string, emblem: CachedEmblem): Promise<unknown> {

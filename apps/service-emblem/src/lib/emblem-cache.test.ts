@@ -48,6 +48,12 @@ describe('readCachedEmblem', () => {
     await expect(readCachedEmblem(makeStore({ bytes: [1] }), 'k')).resolves.toBeNull();
   });
 
+  it('treats an empty R2 body as missing', async () => {
+    const expiresAt = new Date(Date.now() + DAY_MS).toISOString();
+
+    await expect(readCachedEmblem(makeStore({ bytes: [], expiresAt }), 'k')).resolves.toBeNull();
+  });
+
   it('returns null for a missing key', async () => {
     await expect(readCachedEmblem(makeStore(null), 'k')).resolves.toBeNull();
   });
