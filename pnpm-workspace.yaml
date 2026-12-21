@@ -30,6 +30,8 @@ overrides:
   # toolchain across it on the next update. esbuild is 0.x, so every *minor* is a breaking release —
   # the bound is per-minor, not per-major.
   esbuild: '>=0.28.1 <0.29' # GHSA-67mh-4wv8-2f99 — floors transitive esbuild (Vite toolchain) above the vulnerable range
+  'semver@6': '>=6.3.2 <7' # GHSA-rfgr-cjwv-66j6 — floors transitive semver 6.x (@react-router/dev>@babel/core) above the vulnerable range
+  'semver@7': '>=7.8.6 <8' # GHSA-rfgr-cjwv-66j6 — floors transitive semver 7.x (cf>miniflare>sharp) above the vulnerable range
   # The `nanoid@^5.0.0` override (GHSA-28wg-ghj8-5hjv) was dropped once @scalar/hono-api-reference 0.12
   # moved @scalar/types to nanoid ^6; no nanoid 5.x is left in the tree (postcss's 3.x is patched).
   # The `postcss` override (GHSA-qx2v-qp2m-jg93) was dropped once Vite >=8.4 required postcss ^8.5.34
