@@ -2,8 +2,10 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import type { EmblemSize, RenderableEmblem } from '@repo/emblem-renderer';
-import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, resizeEmblemWebp } from '@repo/emblem-renderer';
+import type { RenderableEmblem } from '@repo/emblem-renderer/server';
+import type { EmblemSize } from '@repo/emblem-renderer/sizes';
+import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
+import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize } from '@repo/emblem-renderer/sizes';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { validateArenaNetUuid } from '@repo/utils';
 

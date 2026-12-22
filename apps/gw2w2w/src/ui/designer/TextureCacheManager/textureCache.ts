@@ -1,8 +1,18 @@
+import type { DecodedLayer } from '@repo/emblem-renderer/pixels';
 import type { Emblem } from '@repo/service-api/types';
+import { decodeLayer } from '@repo/emblem-renderer/browser';
 import { isPresent } from '@repo/utils';
 
 const CACHE_NAME = 'gw2-textures-v1';
 const STORAGE_KEY = 'gw2-textures-cached';
+
+let cachePromise: Promise<Cache> | null = null;
+const decodedLayerCache = new Map<string, Promise<DecodedLayer>>();
+
+async function openTextureCache(): Promise<Cache> {
+  cachePromise ??= caches.open(CACHE_NAME);
+  return cachePromise;
+}
 
 /** Returns the /api/texture proxy URL for a given GW2 render URL */
 export function textureProxyUrl(gw2Url: string): string {
@@ -34,8 +44,10 @@ export function clearTextureCacheMark() {
   }
 }
 
-/** Deletes all cached textures from the Cache API and clears the completion mark. */
+/** Deletes all cached textures from the Cache API and clears in-memory caches and the completion mark. */
 export async function clearTextureCache(): Promise<void> {
+  decodedLayerCache.clear();
+  cachePromise = null;
   await caches.delete(CACHE_NAME);
   clearTextureCacheMark();
 }
@@ -46,7 +58,7 @@ export async function clearTextureCache(): Promise<void> {
  */
 export async function fetchTexture(gw2Url: string): Promise<ArrayBuffer> {
   const proxyUrl = textureProxyUrl(gw2Url);
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await openTextureCache();
 
   const existing = await cache.match(proxyUrl);
   if (existing) return existing.arrayBuffer();
@@ -57,6 +69,34 @@ export async function fetchTexture(gw2Url: string): Promise<ArrayBuffer> {
   // Clone before consuming — cache.put needs a fresh response
   await cache.put(proxyUrl, response.clone());
   return response.arrayBuffer();
+}
+
+/**
+ * Loads and decodes a single GW2 texture layer, caching the decoded pixels in memory by URL.
+ * Storing the in-flight promise also coalesces concurrent decodes across multiple preview tiles.
+ */
+export async function fetchDecodedLayer(gw2Url: string | null): Promise<DecodedLayer | null> {
+  if (gw2Url === null) return null;
+
+  const cached = decodedLayerCache.get(gw2Url);
+  if (cached) return cached;
+
+  const load = async (): Promise<DecodedLayer> => {
+    try {
+      const buf = await fetchTexture(gw2Url);
+      const layer = await decodeLayer(buf);
+      if (!layer) throw new Error('Failed to decode texture layer');
+      return layer;
+    } catch (error) {
+      if (decodedLayerCache.get(gw2Url) === pending) {
+        decodedLayerCache.delete(gw2Url);
+      }
+      throw error;
+    }
+  };
+  const pending = load();
+  decodedLayerCache.set(gw2Url, pending);
+  return pending;
 }
 
 export interface PrefetchProgress {
@@ -76,7 +116,7 @@ export async function prefetchAllTextures(
   foregrounds: Emblem[],
   onProgress: (p: PrefetchProgress) => void,
 ): Promise<{ failedUrls: string[] }> {
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await openTextureCache();
   const failedUrls: string[] = [];
 
   const urls: string[] = [

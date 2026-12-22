@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Color, Guild } from '@repo/service-api/types';
 
 import type { ColorRGB, DecodedLayer } from './pixels';
-import { encodeEmblemWebp, renderEmblem, renderEmblemLayers, resizeEmblemWebp } from './index';
 import { IMAGE_DIMENSION } from './pixels';
+import { encodeEmblemWebp, renderEmblem, renderEmblemLayers, resizeEmblemWebp } from './server';
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();

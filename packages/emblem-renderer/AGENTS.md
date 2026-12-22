@@ -5,14 +5,14 @@ Rules specific to `packages/emblem-renderer`. The root [AGENTS.md](../../AGENTS.
 ## Platform Independence
 
 - `pixels.ts` must have **zero dependencies** — no Photon, no Cloudflare APIs, no DOM
-- It operates on raw `Uint8ClampedArray` pixel data so it runs identically in Workers, browsers, and Vitest
-- Platform-specific code (Photon WASM calls, image decoding) belongs in `index.ts`, not `pixels.ts`
+- It operates on raw `Uint8Array` / `Uint32Array` pixel buffers so it runs identically in Workers, browsers, and Vitest
+- Platform-specific code belongs in `server.ts` (Photon WASM decoding, resizing, WebP encoding) or `browser.ts` (`DecompressionStream` PNG decoding), not `pixels.ts`
 
 ## Compositing Rules
 
 - **Background:** uses the **red channel** as a color mask — multiply the guild color by the red value
 - **Foreground:** uses the **alpha channel** — apply guild color weighted by alpha
-- **Flip before composite** — apply horizontal/vertical flips to the raw pixel data before blending
+- **Flip during composite** — horizontal/vertical flip flags are applied via coordinate indexing inside `renderEmblemPixels`, keeping decoded layers flip-independent
 - **Resize after composite** — never resize individual layers; resize the final composited image
 - **Resize on premultiplied alpha** — Photon's `resize` weights colour without regard to alpha, so a straight-alpha resize blends the black of fully transparent pixels into the emblem's edges. `encodeEmblemWebp` premultiplies before resizing and unpremultiplies after; keep any new resize path doing the same
 - Compositing uses a single-pass Porter-Duff "over" blend — do not split into multiple passes

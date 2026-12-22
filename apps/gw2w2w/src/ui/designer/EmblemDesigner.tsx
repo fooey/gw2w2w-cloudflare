@@ -13,10 +13,10 @@ import { CopyToClipboardInput } from '#ui/controls/CopyToClipboardInput';
 
 import type { EmblemFlag, EmblemState } from './types';
 import { ColorPicker } from './ColorPicker';
-import { DesignerInit } from './DesignerInit';
 import { EmblemPreview } from './EmblemPreview';
 import { LayerPicker } from './LayerPicker';
 import { decodeShortlink, encodeShortlink } from './shortlink';
+import { TextureCacheManager } from './TextureCacheManager';
 
 interface EmblemDesignerProps {
   colors: Color[];
@@ -117,7 +117,7 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
   const previewEmblem = isEmblemEmpty ? defaultState : emblem;
 
   return (
-    <DesignerInit backgrounds={backgrounds} foregrounds={foregrounds}>
+    <TextureCacheManager backgrounds={backgrounds} foregrounds={foregrounds}>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr_1fr]">
         {/* Preview */}
         <section className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 p-4">
@@ -291,6 +291,6 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
         <CopyToClipboardInput label="Short link" value={shortUrl} />
         <CopyToClipboardInput label="Full URL" value={fullUrl} />
       </section>
-    </DesignerInit>
+    </TextureCacheManager>
   );
 }

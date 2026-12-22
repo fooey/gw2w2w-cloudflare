@@ -133,9 +133,9 @@ If you add or change logic covered by tests, update the tests to match.
 
 The compositing pipeline is split by platform:
 
-- **`packages/emblem-renderer/pixels.ts`** — Platform-independent. Takes pre-decoded `DecodedLayer` objects (`Uint32Array` pixel buffers) and `ColorRGB` options. Single-pass Porter-Duff "over" compositing loop. Supports isolated layer rendering (bg-only, fg-only, etc.).
-- **`packages/emblem-renderer/index.ts`** — Server only. Uses Photon WASM to decode PNGs and apply flip transforms, calls `pixels.ts` to composite, returns a `PhotonImage` for WebP encoding.
-- **`apps/gw2w2w/src/lib/ui/designer/EmblemPreview/decodeLayer.ts`** — Browser only. Uses `@silvia-odwyer/photon` WASM (via `TextureCacheManager/photon.ts`) to decode PNGs and apply flip transforms, returns a `DecodedLayer` for `pixels.ts`.
+- **`packages/emblem-renderer/src/pixels.ts`** — Platform-independent. Takes pre-decoded `DecodedLayer` objects (`Uint32Array` pixel buffers) and `RenderOptions` (`ColorRGB` + `flags`). Single-pass premultiplied-float Porter-Duff "over" compositing loop with coordinate-based flip handling. Supports isolated layer rendering (bg-only, fg-only, etc.).
+- **`packages/emblem-renderer/src/server.ts`** — Server only (`@repo/emblem-renderer/server`). Uses `@cf-wasm/photon` WASM to decode PNGs, calls `pixels.ts` to composite into a plain JS `DecodedLayer`, and encodes/resizes to WebP (keeping all `PhotonImage` lifetimes internal via `using`).
+- **`packages/emblem-renderer/src/browser.ts`** — Browser (`@repo/emblem-renderer/browser`). Decodes 8-bit RGBA PNGs natively via `DecompressionStream('deflate')` + PNG scanline unfiltering (preserving un-premultiplied red masks on partial/zero-alpha background pixels; cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`), returning a `DecodedLayer` for `pixels.ts`.
 
 **Layer indices** (from the GW2 API emblem layer arrays):
 
@@ -193,6 +193,7 @@ All TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
 ### Browser-side (designer)
 
 - **Cache API** (`caches.open('gw2-textures-v1')`) — stores raw PNG responses from `/api/texture`
+- **In-memory decoded-layer cache** (`decodedLayerCache` in `TextureCacheManager/textureCache.ts`) — caches decoded `DecodedLayer` promises by URL, coalescing concurrent preview renders and cleared by `clearTextureCache()`
 - **`localStorage` key** `gw2-textures-cached` — marks when the full texture set has been downloaded, gates designer access
 
 ## Texture Proxy Route

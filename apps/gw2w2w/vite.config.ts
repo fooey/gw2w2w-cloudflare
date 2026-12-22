@@ -40,7 +40,6 @@ export default defineConfig({
       '@headlessui/react',
       '@heroicons/react/20/solid',
       '@heroicons/react/24/outline',
-      '@silvia-odwyer/photon',
       '@tanstack/react-query',
       '@tanstack/react-virtual',
       'clsx',

@@ -1,4 +1,4 @@
-import type { EmblemSize } from '@repo/emblem-renderer';
+import type { EmblemSize } from '@repo/emblem-renderer/sizes';
 import { CACHE_TTL } from '@repo/service-api/lib/resources/constants';
 import { isNonEmptyString, withJitter } from '@repo/utils';
 

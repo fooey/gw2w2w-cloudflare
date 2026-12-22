@@ -8,10 +8,6 @@ import type { ColorRGB, DecodedLayer, RenderOptions } from './pixels';
 import type { EmblemSize } from './sizes';
 import { DEFAULT_COLOR_RGB, IMAGE_DIMENSION, premultiplyAlpha, renderEmblemPixels, unpremultiplyAlpha } from './pixels';
 
-export type { DecodedLayer, RenderOptions } from './pixels';
-export { type ColorRGB, DEFAULT_COLOR_RGB, renderEmblemPixels } from './pixels';
-export { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, type EmblemSize } from './sizes';
-
 /** Guild emblem or partial custom emblem where individual color slots may be omitted. */
 export interface RenderableEmblem {
   readonly background: {

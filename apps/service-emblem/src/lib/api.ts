@@ -1,11 +1,13 @@
 import type { Context } from 'hono';
 import { DetailedError, hc, parseResponse } from 'hono/client';
 
-import type { EmblemSize, RenderableEmblem } from '@repo/emblem-renderer';
+import type { RenderableEmblem } from '@repo/emblem-renderer/server';
+import type { EmblemSize } from '@repo/emblem-renderer/sizes';
 import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import type { Color, Emblem, Guild } from '@repo/service-api/types';
-import { DEFAULT_EMBLEM_SIZE, encodeEmblemWebp, renderEmblem } from '@repo/emblem-renderer';
+import { encodeEmblemWebp, renderEmblem } from '@repo/emblem-renderer/server';
+import { DEFAULT_EMBLEM_SIZE } from '@repo/emblem-renderer/sizes';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
 import type { CloudflareEnv } from '#index';

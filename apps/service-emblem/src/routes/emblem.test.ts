@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resizeEmblemWebp } from '@repo/emblem-renderer';
+import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
 
 import type { CachedEmblem, EmblemStore } from '#lib/emblem-cache';
 import { getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
@@ -16,7 +16,7 @@ vi.mock(import('#lib/api'), async (importOriginal) => ({
   })),
   searchGuild: vi.fn<typeof searchGuild>(),
 }));
-vi.mock(import('@repo/emblem-renderer'), async (importOriginal) => ({
+vi.mock(import('@repo/emblem-renderer/server'), async (importOriginal) => ({
   ...(await importOriginal()),
   resizeEmblemWebp: vi.fn<typeof resizeEmblemWebp>((_webp, size) => new Uint8Array([size])),
 }));

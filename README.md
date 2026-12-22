@@ -55,13 +55,13 @@ graph TD
 
 ### Packages
 
-| Package                                                                      | Description                                                                                                                                                                      |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/cloudflare-resources`](./packages/cloudflare-resources/README.md) | Static Cloudflare resource IDs (D1, KV, R2) and the GW2 API base URL, shared by the three `cloudflare.config.ts` files and the dev scripts                                       |
-| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md)           | Shared emblem rendering logic. `index.ts` — server-side (Photon WASM, Workers-only). `pixels.ts` — pure platform-independent compositing loop shared by both server and browser. |
-| [`packages/utils`](./packages/utils/README.md)                               | Shared routing, validation, and string utilities                                                                                                                                 |
-| `packages/oxlint-config`                                                     | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                           |
-| `packages/typescript-config`                                                 | Shared TypeScript configuration                                                                                                                                                  |
+| Package                                                                      | Description                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/cloudflare-resources`](./packages/cloudflare-resources/README.md) | Static Cloudflare resource IDs (D1, KV, R2) and the GW2 API base URL, shared by the three `cloudflare.config.ts` files and the dev scripts                                                                                |
+| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md)           | Shared emblem rendering logic. `server.ts` — server-side (Photon WASM, Workers-only). `browser.ts` — native PNG decoder (`DecompressionStream`). `pixels.ts` — pure platform-independent compositing loop shared by both. |
+| [`packages/utils`](./packages/utils/README.md)                               | Shared routing, validation, and string utilities                                                                                                                                                                          |
+| `packages/oxlint-config`                                                     | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                                                                    |
+| `packages/typescript-config`                                                 | Shared TypeScript configuration                                                                                                                                                                                           |
 
 ### Rendering Engine
 
@@ -69,15 +69,15 @@ ArenaNet's API provides emblem layers as grayscale textures. Each layer is color
 
 The rendering pipeline is split across three files in `packages/emblem-renderer`:
 
-- **`pixels.ts`** — Pure, platform-independent compositing loop. Operates entirely on `Uint32Array` pixel buffers. Used by both server and browser. Accepts pre-decoded `DecodedLayer` objects and `ColorRGB` options. Supports rendering individual layers in isolation (e.g. bg-only or fg-only previews).
-- **`index.ts`** (server-only) — Wraps `pixels.ts` with [Photon](https://github.com/silvia-odwyer/photon) WASM (via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon)) for PNG decoding and flip transforms. Returns a `PhotonImage` that the caller owns and must free (WASM memory is invisible to the JS garbage collector); `encodeEmblemWebp()` resizes it to the requested size and encodes it as WebP. Used exclusively by `service-emblem`.
-- **`decodeLayer.ts`** (browser, in `apps/gw2w2w`) — Wraps `pixels.ts` with [`@silvia-odwyer/photon`](https://www.npmjs.com/package/@silvia-odwyer/photon) WASM for PNG decoding and flip transforms in the browser. The WASM module is lazy-loaded once when the user initiates the texture download and reused for all subsequent renders.
+- **`pixels.ts`** — Pure, platform-independent compositing loop. Operates entirely on `Uint32Array` pixel buffers. Used by both server and browser. Accepts pre-decoded `DecodedLayer` objects and `RenderOptions` (`ColorRGB` + `flags`), handling horizontal/vertical flip flags via coordinate indexing and supporting isolated layer previews (e.g. bg-only or fg-only).
+- **`server.ts`** (server-only) — Wraps `pixels.ts` with [Photon](https://github.com/silvia-odwyer/photon) WASM (via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon)) for PNG decoding, premultiplied-alpha resizing, and WebP encoding. `renderEmblem()` returns a plain JS `DecodedLayer` and `encodeEmblemWebp()` encodes/resizes it as WebP, keeping all WASM `PhotonImage` lifetimes strictly internal via `using`. Used exclusively by `service-emblem`.
+- **`browser.ts`** (browser) — Decodes raw 8-bit RGBA PNGs natively using `DecompressionStream('deflate')` and PNG scanline unfiltering (no client-side WASM, and avoids HTML5 Canvas 2D premultiplication which would corrupt GW2 background red-channel masks on partial/zero-alpha pixels). Decoded layers are cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`.
 
-**Server path** (`service-emblem`): Photon decodes PNGs → `pixels.ts` composites at 128×128px → optional Photon resize → Photon encodes WebP → cached in R2.
+**Server path** (`service-emblem`): Photon decodes PNGs → `pixels.ts` composites (and applies flips) at 128×128px → optional Photon resize → Photon encodes WebP → cached in R2.
 
 **Resize strategy**: Emblems are always composited at the native 128×128px resolution (the texture source size). When a non-default size is requested (via `?size=N`), the composited image is resized _after_ compositing using Photon's CatmullRom filter, on premultiplied alpha: Photon's resize ignores alpha, so resizing straight-alpha pixels would blend the black of fully transparent pixels into the emblem's edges. In a benchmark against exact area averaging, CatmullRom beat Triangle, Gaussian and Lanczos3, and premultiplying cut the mean squared error at small sizes by about three quarters. This means upscaled emblems are interpolated from the 128px composite rather than rendered natively at the target size — they will appear softer at large sizes. Each unique `guildId:size` combination is cached separately in R2. 128px is the sharpest option and the default.
 
-**Browser path** (designer preview): textures fetched via the `/api/texture` resource route (reads from the shared R2 cache) → `@silvia-odwyer/photon` WASM decodes PNGs and applies flip transforms → `pixels.ts` composites → `ImageData` painted to `<canvas>`. Colors re-composite instantly without re-fetching or re-decoding. The Photon WASM module (~1.8 MB) is loaded once in the browser when the user initiates the texture download.
+**Browser path** (designer preview): textures fetched via the `/api/texture` resource route (reads from the shared R2 cache) into the browser Cache API → `browser.ts` decodes raw PNGs into an in-memory URL-keyed `DecodedLayer` cache (coalescing concurrent decodes across preview tiles) → `pixels.ts` composites and applies flips → `ImageData` painted to `<canvas>`. Changing colors or toggling flips re-composites in ~0.3 ms without re-fetching or re-decoding.
 
 ### Caching Strategy
 
@@ -131,9 +131,9 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 
 - Each grayscale texture channel is used as an opacity mask for its corresponding GW2 palette color
 - Layers are alpha-composited in order (background → foreground primary → foreground secondary) using Porter-Duff "over" via a single-pass `Uint32Array` loop
-- Flip flags (`FlipForegroundHorizontal`, etc.) are applied via Photon WASM transforms
+- Flip flags (`FlipForegroundHorizontal`, etc.) are applied via coordinate indexing during compositing in `renderEmblemPixels()`
 - `encodeEmblemWebp()` resizes the composited image if a non-default `size` was requested (CatmullRom filter, on premultiplied alpha so partly transparent edges keep their colour), then encodes it to WebP
-- Every intermediate Photon image (decoded layers, composite, resized copy) is freed as soon as it's used, with `using`
+- Every intermediate Photon image (decoded layers, resized copy, output image) is created and freed inside `packages/emblem-renderer/src/server.ts` with `using`
 
 **8. Cache and respond**
 The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's encoded directly from that composite (or resized from the cached 128px WebP on a subsequent request) and written under its own key with the same expiry, so expired R2 entries stop being served after one TTL. The response is `Content-Type: image/webp` with `Cache-Control: max-age=86400` (set by the Hono cache middleware), so the Workers Cache and browsers can keep serving it for up to another day. Future R2 cache hits avoid the guild-data and rendering steps (steps 4–7), and HTTP edge cache hits skip steps 2–7 entirely.
@@ -162,7 +162,7 @@ Cloudflare Workers enforce a **50ms CPU time limit**. The WASM-based pixel compo
 `GET /api/texture?url=<encoded-gw2-render-url>` serves texture PNGs for the browser designer. It reads from the same `EMBLEM_ASSETS` R2 bucket bound to the frontend Worker, so the cache is shared with `service-emblem` — any texture pre-warmed by a guild emblem render is instantly available to the designer. The route validates that the `url` parameter is strictly a `render.guildwars2.com` path before fetching, preventing open-proxy abuse.
 
 **One-time browser texture download**
-The Emblem Designer requires textures to be downloaded to the browser's Cache API before it can render previews. The designer blocks on first visit until the user explicitly triggers the download (~650 textures, ~30 MB). Completion is recorded in `localStorage` so subsequent visits skip the gate. A "Re-download / verify" option is provided for cache invalidation. The Photon WASM module is also loaded in parallel during this download phase so it is ready by the time the user starts designing.
+The Emblem Designer requires textures to be downloaded to the browser's Cache API before it can render previews. The designer blocks on first visit until the user explicitly triggers the download (~650 textures, ~30 MB). Completion is recorded in `localStorage` so subsequent visits skip the gate. A "Re-download / verify" option is provided for cache invalidation.
 
 **Durable Object as a singleton polling coordinator with SSE fan-out**
 Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` on a fixed cadence and pushing changes to all connected browsers. A single `MatchupPoller` Durable Object handles all 9 active matchups in one alarm loop:
@@ -191,7 +191,7 @@ Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` 
 ### Backend / Workers
 
 - **[Hono](https://hono.dev/)** — HTTP framework for the two API Workers. Chosen for its tiny footprint (~14kb), zero dependencies, and first-class Cloudflare Workers support — critical when every byte counts in a Worker bundle.
-- **WASM / [Photon](https://github.com/silvia-odwyer/photon)** — Image processing on both server and browser. On the server, [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon) handles PNG decoding, flip transforms, and WebP encoding in the `service-emblem` Worker. In the browser, [`@silvia-odwyer/photon`](https://www.npmjs.com/package/@silvia-odwyer/photon) (the upstream browser-targeted WASM build) handles PNG decoding and flip transforms for the Emblem Designer preview — loaded once on demand via dynamic `import()` and reused for all subsequent renders.
+- **WASM / [Photon](https://github.com/silvia-odwyer/photon)** — Server-side image processing via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon) for PNG decoding, premultiplied-alpha resizing, and WebP encoding in the `service-emblem` Worker. The browser Emblem Designer decodes PNGs natively with `DecompressionStream('deflate')` and shares the same zero-dependency `pixels.ts` compositor — no client-side WASM required.
 
 ### Shared / Utilities
 
