@@ -157,6 +157,53 @@ describe('renderEmblemPixels', () => {
 
     expect([...result.data]).toStrictEqual([36, 73, 146, 223]);
   });
+
+  it('uses foreground dimensions when background is null', () => {
+    // 2x2 foreground with only bottom-right pixel opaque
+    const fgData = new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]);
+    const fg1: DecodedLayer = { data: fgData, u32: new Uint32Array(fgData.buffer), width: 2, height: 2 };
+    const result = renderEmblemPixels(null, fg1, null, {
+      bgRGB: [0, 0, 0],
+      fg1RGB: [10, 20, 30],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect(result.width).toBe(2);
+    expect(result.height).toBe(2);
+    expect([...result.data]).toStrictEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 20, 30, 255]);
+  });
+
+  it('throws when layer dimensions do not match', () => {
+    const bgData = new Uint8Array(2 * 2 * 4);
+    const bg: DecodedLayer = { data: bgData, u32: new Uint32Array(bgData.buffer), width: 2, height: 2 };
+    const fg1 = singlePixel([0, 0, 0, 255]);
+
+    expect(() =>
+      renderEmblemPixels(bg, fg1, null, {
+        bgRGB: [10, 20, 30],
+        fg1RGB: [100, 110, 120],
+        fg2RGB: [200, 210, 220],
+      }),
+    ).toThrow('Layer dimension mismatch: expected 2x2 (4 px), got 1x1 (1 px)');
+  });
+
+  it('throws when a layer pixel buffer length does not match its declared dimensions', () => {
+    const truncatedData = new Uint8Array(4);
+    const badLayer: DecodedLayer = {
+      data: truncatedData,
+      u32: new Uint32Array(truncatedData.buffer),
+      width: 2,
+      height: 2,
+    };
+
+    expect(() =>
+      renderEmblemPixels(badLayer, null, null, {
+        bgRGB: [10, 20, 30],
+        fg1RGB: [0, 0, 0],
+        fg2RGB: [0, 0, 0],
+      }),
+    ).toThrow('Layer dimension mismatch: expected 2x2 (4 px), got 2x2 (1 px)');
+  });
 });
 
 describe('premultiplyAlpha', () => {
