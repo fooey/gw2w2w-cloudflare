@@ -76,31 +76,24 @@ export function renderEmblemPixels(
     const bgPixel = outU32[i];
     if (bgPixel === undefined) continue;
 
-    let a = bgPixel & 0xff;
-    let r = bgR;
-    let g = bgG;
-    let b = bgB;
-
-    if (a === 0) {
-      r = 0;
-      g = 0;
-      b = 0;
-    }
+    // Accumulate in premultiplied float space so fg1 → fg2 blends with no intermediate division
+    // and dividing by the unrounded final alpha can never overflow 8-bit channels on bit-pack.
+    let a = (bgPixel & 0xff) / 255;
+    let rP = bgR * a;
+    let gP = bgG * a;
+    let bP = bgB * a;
 
     // 2. Foreground 1 (alpha channel, Porter-Duff over)
     if (fg1) {
       const fg1Pixel = fg1.u32[i];
       if (fg1Pixel === undefined) continue;
-      const fg1A = fg1Pixel >>> 24;
+      const fg1A = (fg1Pixel >>> 24) / 255;
       if (fg1A > 0) {
-        const invA = 255 - fg1A;
-        const outA = Math.trunc(fg1A + (a * invA) / 255);
-        if (outA > 0) {
-          r = Math.trunc((fg1R * fg1A + (r * a * invA) / 255) / outA);
-          g = Math.trunc((fg1G * fg1A + (g * a * invA) / 255) / outA);
-          b = Math.trunc((fg1B * fg1A + (b * a * invA) / 255) / outA);
-          a = outA;
-        }
+        const invA = 1 - fg1A;
+        rP = fg1R * fg1A + rP * invA;
+        gP = fg1G * fg1A + gP * invA;
+        bP = fg1B * fg1A + bP * invA;
+        a = fg1A + a * invA;
       }
     }
 
@@ -108,20 +101,25 @@ export function renderEmblemPixels(
     if (fg2) {
       const fg2Pixel = fg2.u32[i];
       if (fg2Pixel === undefined) continue;
-      const fg2A = fg2Pixel >>> 24;
+      const fg2A = (fg2Pixel >>> 24) / 255;
       if (fg2A > 0) {
-        const invA = 255 - fg2A;
-        const outA = Math.trunc(fg2A + (a * invA) / 255);
-        if (outA > 0) {
-          r = Math.trunc((fg2R * fg2A + (r * a * invA) / 255) / outA);
-          g = Math.trunc((fg2G * fg2A + (g * a * invA) / 255) / outA);
-          b = Math.trunc((fg2B * fg2A + (b * a * invA) / 255) / outA);
-          a = outA;
-        }
+        const invA = 1 - fg2A;
+        rP = fg2R * fg2A + rP * invA;
+        gP = fg2G * fg2A + gP * invA;
+        bP = fg2B * fg2A + bP * invA;
+        a = fg2A + a * invA;
       }
     }
 
-    outU32[i] = (a << 24) | (b << 16) | (g << 8) | r;
+    if (a === 0) {
+      outU32[i] = 0;
+    } else {
+      const outA = Math.min(255, Math.round(a * 255));
+      const r = Math.min(255, Math.round(rP / a));
+      const g = Math.min(255, Math.round(gP / a));
+      const b = Math.min(255, Math.round(bP / a));
+      outU32[i] = (outA << 24) | (b << 16) | (g << 8) | r;
+    }
   }
 
   return { data: outData, u32: outU32, width, height };

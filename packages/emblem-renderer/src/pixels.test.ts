@@ -2,7 +2,13 @@
 /* eslint-disable no-bitwise */
 import { describe, expect, it } from 'vitest';
 
+import type { DecodedLayer } from './pixels';
 import { getFlipsFromFlags, IMAGE_DIMENSION, premultiplyAlpha, renderEmblemPixels, unpremultiplyAlpha } from './pixels';
+
+function singlePixel(rgba: readonly [number, number, number, number]): DecodedLayer {
+  const data = new Uint8Array(rgba);
+  return { data, u32: new Uint32Array(data.buffer), width: 1, height: 1 };
+}
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
@@ -97,6 +103,59 @@ describe('renderEmblemPixels', () => {
     expect(r).toBe(0);
     expect(g).toBe(128);
     expect(b).toBe(255);
+  });
+
+  it('composites semi-transparent overlapping layers without overflowing 8-bit channels', () => {
+    const red128 = renderEmblemPixels(singlePixel([128, 0, 0, 255]), singlePixel([0, 0, 0, 128]), null, {
+      bgRGB: [255, 0, 0],
+      fg1RGB: [255, 0, 0],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect([...red128.data]).toStrictEqual([255, 0, 0, 192]);
+
+    const whiteLow = renderEmblemPixels(singlePixel([2, 0, 0, 255]), singlePixel([0, 0, 0, 1]), null, {
+      bgRGB: [255, 255, 255],
+      fg1RGB: [255, 255, 255],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect([...whiteLow.data]).toStrictEqual([255, 255, 255, 3]);
+
+    // Exhaustively verify all 254x254 semi-transparent (bgA, fg1A) combinations stay [255, 0, 0].
+    const count = 254 * 254;
+    const bgData = new Uint8Array(count * 4);
+    const fg1Data = new Uint8Array(count * 4);
+    let idx = 0;
+    for (let bgA = 1; bgA < 255; bgA++) {
+      for (let fgA = 1; fgA < 255; fgA++) {
+        bgData[idx] = bgA;
+        bgData[idx + 3] = 255;
+        fg1Data[idx + 3] = fgA;
+        idx += 4;
+      }
+    }
+    const result = renderEmblemPixels(
+      { data: bgData, u32: new Uint32Array(bgData.buffer), width: 254, height: 254 },
+      { data: fg1Data, u32: new Uint32Array(fg1Data.buffer), width: 254, height: 254 },
+      null,
+      { bgRGB: [255, 0, 0], fg1RGB: [255, 0, 0], fg2RGB: [0, 0, 0] },
+    );
+
+    expect(result.u32.every((px) => (px & 0x00_ff_ff_ff) === 0xff)).toBe(true);
+  });
+
+  it('blends three semi-transparent layers cleanly in premultiplied space', () => {
+    // Each layer has a = 128/255 (~0.502): outA = (1 - (127/255)^3) * 255 = 223.5 -> 223.
+    // Normalized channel weights: R ~1/7 (36), G ~2/7 (73), B ~4/7 (146).
+    const result = renderEmblemPixels(
+      singlePixel([128, 0, 0, 255]),
+      singlePixel([0, 0, 0, 128]),
+      singlePixel([0, 0, 0, 128]),
+      { bgRGB: [255, 0, 0], fg1RGB: [0, 255, 0], fg2RGB: [0, 0, 255] },
+    );
+
+    expect([...result.data]).toStrictEqual([36, 73, 146, 223]);
   });
 });
 
