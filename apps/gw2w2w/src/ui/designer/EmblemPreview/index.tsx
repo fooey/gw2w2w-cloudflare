@@ -3,12 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import type { ColorRGB } from '@repo/emblem-renderer/pixels';
 import type { Color, Emblem } from '@repo/service-api/types';
-import {
-  DEFAULT_COLOR_RGB,
-  getFlipsFromFlags,
-  IMAGE_DIMENSION,
-  renderEmblemPixels,
-} from '@repo/emblem-renderer/pixels';
+import { DEFAULT_COLOR_RGB, IMAGE_DIMENSION, renderEmblemPixels } from '@repo/emblem-renderer/pixels';
 import { isPresent } from '@repo/utils';
 
 import type { EmblemState } from '#ui/designer/types';
@@ -42,7 +37,7 @@ export function EmblemPreview({
   const bgColorId = emblem.background.colors[0] ?? null;
   const fg1ColorId = emblem.foreground.colors[0] ?? null;
   const fg2ColorId = emblem.foreground.colors[1] ?? null;
-  const { flipBgH, flipBgV, flipFgH, flipFgV } = getFlipsFromFlags(emblem.flags);
+  const { flags } = emblem;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -78,14 +73,14 @@ export function EmblemPreview({
         if (renderIdRef.current !== myId) return;
 
         const [bgLayer, fg1Layer, fg2Layer] = await Promise.all([
-          decodeLayer(bgBuf, flipBgH, flipBgV),
-          decodeLayer(fg1Buf, flipFgH, flipFgV),
-          decodeLayer(fg2Buf, flipFgH, flipFgV),
+          decodeLayer(bgBuf),
+          decodeLayer(fg1Buf),
+          decodeLayer(fg2Buf),
         ]);
 
         if (renderIdRef.current !== myId) return;
 
-        const result = renderEmblemPixels(bgLayer, fg1Layer, fg2Layer, { bgRGB, fg1RGB, fg2RGB });
+        const result = renderEmblemPixels(bgLayer, fg1Layer, fg2Layer, { bgRGB, fg1RGB, fg2RGB, flags });
 
         const ctx = canvasEl.getContext('2d');
         if (!ctx) return;
@@ -109,7 +104,7 @@ export function EmblemPreview({
     return () => {
       idRef.current++;
     };
-  }, [bgDef, fgDef, bgColorId, fg1ColorId, fg2ColorId, flipBgH, flipBgV, flipFgH, flipFgV, colors]);
+  }, [bgDef, fgDef, bgColorId, fg1ColorId, fg2ColorId, flags, colors]);
 
   const hasSelection = bgDef ?? fgDef;
 

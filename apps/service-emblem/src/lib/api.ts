@@ -95,7 +95,7 @@ export async function getEmblemBytesByGuildId(
     throw new HttpError(404, 'Guild emblem not found');
   }
 
-  using emblem = await renderEmblemImage(apiClient, guild.emblem, cacheProviders);
+  const emblem = await renderEmblemImage(apiClient, guild.emblem, cacheProviders);
   const base = encodeEmblemWebp(emblem, DEFAULT_EMBLEM_SIZE);
   const bytes = size === DEFAULT_EMBLEM_SIZE ? base : encodeEmblemWebp(emblem, size);
   return { base, bytes };
@@ -157,6 +157,6 @@ export async function getEmblemBytes(
   cacheProviders: ReturnType<typeof createCacheProviders>,
   size: EmblemSize = DEFAULT_EMBLEM_SIZE,
 ): Promise<Uint8Array> {
-  using emblem = await renderEmblemImage(apiClient, guildEmblem, cacheProviders);
+  const emblem = await renderEmblemImage(apiClient, guildEmblem, cacheProviders);
   return encodeEmblemWebp(emblem, size);
 }

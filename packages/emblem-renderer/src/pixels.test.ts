@@ -204,6 +204,39 @@ describe('renderEmblemPixels', () => {
       }),
     ).toThrow('Layer dimension mismatch: expected 2x2 (4 px), got 2x2 (1 px)');
   });
+
+  it('applies background and foreground flip flags via coordinate indexing', () => {
+    // 2x2 bg mask with distinct alpha markers per corner: TL=10, TR=20, BL=30, BR=40.
+    const bgData = new Uint8Array([10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 40, 0, 0, 255]);
+    const bg: DecodedLayer = { data: bgData, u32: new Uint32Array(bgData.buffer), width: 2, height: 2 };
+    // 2x2 fg1 opaque only at top-left (0,0).
+    const fgData = new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const fg1: DecodedLayer = { data: fgData, u32: new Uint32Array(fgData.buffer), width: 2, height: 2 };
+
+    const flipH = renderEmblemPixels(bg, null, null, {
+      flags: ['FlipBackgroundHorizontal'],
+      bgRGB: [1, 2, 3],
+      fg1RGB: [0, 0, 0],
+      fg2RGB: [0, 0, 0],
+    });
+    const flipV = renderEmblemPixels(bg, null, null, {
+      flags: ['FlipBackgroundVertical'],
+      bgRGB: [1, 2, 3],
+      fg1RGB: [0, 0, 0],
+      fg2RGB: [0, 0, 0],
+    });
+    const flipFgBoth = renderEmblemPixels(null, fg1, null, {
+      flags: ['FlipForegroundHorizontal', 'FlipForegroundVertical'],
+      bgRGB: [0, 0, 0],
+      fg1RGB: [9, 8, 7],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect([flipH.data[3], flipH.data[7], flipH.data[11], flipH.data[15]]).toStrictEqual([20, 10, 40, 30]);
+    expect([flipV.data[3], flipV.data[7], flipV.data[11], flipV.data[15]]).toStrictEqual([30, 40, 10, 20]);
+    // Top-left fg1 rotated 180 degrees lands at bottom-right (pixel index 3, byte offset 12).
+    expect([...flipFgBoth.data]).toStrictEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 8, 7, 255]);
+  });
 });
 
 describe('premultiplyAlpha', () => {

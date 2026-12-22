@@ -56,11 +56,16 @@ function resolveOutputDimensions(
   return { width, height };
 }
 
+function readPixel(u32: Uint32Array | undefined, index: number): number {
+  return u32?.[index] ?? 0;
+}
+
 /**
  * Composites up to three decoded emblem layers into a new RGBA pixel buffer.
  *
  * Background layer uses its red channel as an opacity mask for bgRGB.
  * Foreground layers use their alpha channel and are Porter-Duff "over" blended.
+ * Flip flags in `options.flags` are applied via coordinate indexing during sampling.
  *
  * Passing null for any layer skips it, which allows rendering individual layers
  * as previews (e.g. bg-only, fg1-only, etc.).
@@ -71,55 +76,69 @@ export function renderEmblemPixels(
   fg2: DecodedLayer | null,
   options: RenderOptions,
 ): DecodedLayer {
-  const { bgRGB, fg1RGB, fg2RGB } = options;
+  const { bgRGB, fg1RGB, fg2RGB, flags } = options;
   const [bgR, bgG, bgB] = bgRGB;
   const [fg1R, fg1G, fg1B] = fg1RGB;
   const [fg2R, fg2G, fg2B] = fg2RGB;
+  const { flipBgH, flipBgV, flipFgH, flipFgV } = getFlipsFromFlags(flags);
 
   const { width, height } = resolveOutputDimensions(bg, fg1, fg2);
-  const len = width * height;
-  const outData = new Uint8Array(len * 4);
+  const outData = new Uint8Array(width * height * 4);
   const outU32 = new Uint32Array(outData.buffer);
 
   const bgU32 = bg?.u32;
   const fg1U32 = fg1?.u32;
   const fg2U32 = fg2?.u32;
 
-  for (let i = 0; i < len; i++) {
-    // Accumulate in premultiplied float space so fg1 → fg2 blends with no intermediate division
-    // and dividing by the unrounded final alpha can never overflow 8-bit channels on bit-pack.
-    // 1. Background (red channel as alpha mask)
-    let a = ((bgU32?.[i] ?? 0) & 0xff) / 255;
-    let rP = bgR * a;
-    let gP = bgG * a;
-    let bP = bgB * a;
+  const bgXStart = flipBgH ? width - 1 : 0;
+  const bgXStep = flipBgH ? -1 : 1;
+  const fgXStart = flipFgH ? width - 1 : 0;
+  const fgXStep = flipFgH ? -1 : 1;
 
-    // 2. Foreground 1 (alpha channel, Porter-Duff over)
-    const fg1A = ((fg1U32?.[i] ?? 0) >>> 24) / 255;
-    if (fg1A > 0) {
-      const invA = 1 - fg1A;
-      rP = fg1R * fg1A + rP * invA;
-      gP = fg1G * fg1A + gP * invA;
-      bP = fg1B * fg1A + bP * invA;
-      a = fg1A + a * invA;
-    }
+  for (let y = 0; y < height; y++) {
+    const outRow = y * width;
+    let bgIdx = (flipBgV ? height - 1 - y : y) * width + bgXStart;
+    let fgIdx = (flipFgV ? height - 1 - y : y) * width + fgXStart;
 
-    // 3. Foreground 2 (alpha channel, Porter-Duff over)
-    const fg2A = ((fg2U32?.[i] ?? 0) >>> 24) / 255;
-    if (fg2A > 0) {
-      const invA = 1 - fg2A;
-      rP = fg2R * fg2A + rP * invA;
-      gP = fg2G * fg2A + gP * invA;
-      bP = fg2B * fg2A + bP * invA;
-      a = fg2A + a * invA;
-    }
+    for (let x = 0; x < width; x++) {
+      // Accumulate in premultiplied float space so fg1 → fg2 blends with no intermediate division
+      // and dividing by the unrounded final alpha can never overflow 8-bit channels on bit-pack.
+      // 1. Background (red channel as alpha mask)
+      let alpha = (readPixel(bgU32, bgIdx) & 0xff) / 255;
+      let premulR = bgR * alpha;
+      let premulG = bgG * alpha;
+      let premulB = bgB * alpha;
 
-    if (a > 0) {
-      const outA = Math.min(255, Math.round(a * 255));
-      const r = Math.min(255, Math.round(rP / a));
-      const g = Math.min(255, Math.round(gP / a));
-      const b = Math.min(255, Math.round(bP / a));
-      outU32[i] = (outA << 24) | (b << 16) | (g << 8) | r;
+      // 2. Foreground 1 (alpha channel, Porter-Duff over)
+      const fg1Alpha = (readPixel(fg1U32, fgIdx) >>> 24) / 255;
+      if (fg1Alpha > 0) {
+        const invAlpha = 1 - fg1Alpha;
+        premulR = fg1R * fg1Alpha + premulR * invAlpha;
+        premulG = fg1G * fg1Alpha + premulG * invAlpha;
+        premulB = fg1B * fg1Alpha + premulB * invAlpha;
+        alpha = fg1Alpha + alpha * invAlpha;
+      }
+
+      // 3. Foreground 2 (alpha channel, Porter-Duff over)
+      const fg2Alpha = (readPixel(fg2U32, fgIdx) >>> 24) / 255;
+      if (fg2Alpha > 0) {
+        const invAlpha = 1 - fg2Alpha;
+        premulR = fg2R * fg2Alpha + premulR * invAlpha;
+        premulG = fg2G * fg2Alpha + premulG * invAlpha;
+        premulB = fg2B * fg2Alpha + premulB * invAlpha;
+        alpha = fg2Alpha + alpha * invAlpha;
+      }
+
+      if (alpha > 0) {
+        const outA = Math.min(255, Math.round(alpha * 255));
+        const r = Math.min(255, Math.round(premulR / alpha));
+        const g = Math.min(255, Math.round(premulG / alpha));
+        const b = Math.min(255, Math.round(premulB / alpha));
+        outU32[outRow + x] = (outA << 24) | (b << 16) | (g << 8) | r;
+      }
+
+      bgIdx += bgXStep;
+      fgIdx += fgXStep;
     }
   }
 
