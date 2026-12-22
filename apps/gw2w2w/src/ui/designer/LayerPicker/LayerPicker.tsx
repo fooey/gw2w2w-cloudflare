@@ -281,15 +281,6 @@ export function LayerPicker({
                 <ChevronRightIcon className="size-4" />
               </button>
             </span>
-            <button
-              type="button"
-              title="Undo — revert to opened value"
-              onClick={handleUndo}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <ArrowUturnLeftIcon className="size-4" />
-              Undo
-            </button>
             <span className="isolate inline-flex rounded-md">
               <button
                 type="button"
@@ -324,23 +315,34 @@ export function LayerPicker({
                 Flip V
               </button>
             </span>
-            <button
-              type="button"
-              title="Random layer"
-              onClick={handleRandom}
-              className="ml-auto flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <SparklesIcon className="size-4" />
-              Random
-            </button>
-            <button
-              type="button"
-              onClick={applyAndClose}
-              className="flex items-center gap-1 rounded-md border border-transparent bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 focus:outline-none"
-            >
-              <CheckIcon className="size-4" />
-              Apply
-            </button>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                title="Undo — revert to opened value"
+                onClick={handleUndo}
+                className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
+              >
+                <ArrowUturnLeftIcon className="size-4" />
+                Undo
+              </button>
+              <button
+                type="button"
+                title="Random layer"
+                onClick={handleRandom}
+                className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
+              >
+                <SparklesIcon className="size-4" />
+                Random
+              </button>
+              <button
+                type="button"
+                onClick={applyAndClose}
+                className="flex items-center gap-1 rounded-md border border-transparent bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 focus:outline-none"
+              >
+                <CheckIcon className="size-4" />
+                Apply
+              </button>
+            </div>
           </div>
         </div>
 
