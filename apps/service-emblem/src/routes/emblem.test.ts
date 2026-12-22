@@ -3,16 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resizeEmblemWebp } from '@repo/emblem-renderer';
 
 import type { CachedEmblem, EmblemStore } from '#lib/emblem-cache';
-import { getEmblemBytesByGuildId } from '#lib/api';
+import { getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
 
 import { serviceEmblemRoute } from './emblem';
 
 vi.mock(import('#lib/api'), async (importOriginal) => ({
   ...(await importOriginal()),
+  getEmblemBytes: vi.fn<typeof getEmblemBytes>(async (_api, _emblem, _cache, size = 128) => new Uint8Array([size])),
   getEmblemBytesByGuildId: vi.fn<typeof getEmblemBytesByGuildId>(async (_api, _guild, _cache, size = 128) => ({
     base: new Uint8Array([128]),
     bytes: new Uint8Array([size]),
   })),
+  searchGuild: vi.fn<typeof searchGuild>(),
 }));
 vi.mock(import('@repo/emblem-renderer'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -32,6 +34,14 @@ function makeStore(entries: Record<string, CachedEmblem>) {
       : null;
   });
   return { get, put };
+}
+
+function makeEnv(store: ReturnType<typeof makeStore> = makeStore({})) {
+  return {
+    EMBLEM_ASSETS: store,
+    EMBLEM_ENGINE_GUILD_LOOKUP: {},
+    SERVICE_API: { fetch: vi.fn<typeof fetch>() },
+  };
 }
 
 /** Requests the guild route at `size`, then waits for every waitUntil write to land. */
@@ -102,5 +112,88 @@ describe('guild emblem route', () => {
     expect(result.status).toBe(200);
     expect(getEmblemBytesByGuildId).toHaveBeenCalledTimes(1);
     expect(result.writes.map((w) => w.key)).toStrictEqual([`emblems:${GUILD}:128`, `emblems:${GUILD}:48`]);
+  });
+
+  it('strips known file extensions without matching non-dot suffixes', async () => {
+    const store = makeStore({ [`emblems:${GUILD}:128`]: { bytes: new Uint8Array([9]), expiresAt: BASE_EXPIRY } });
+    const env = { EMBLEM_ASSETS: store, EMBLEM_ENGINE_GUILD_LOOKUP: {}, SERVICE_API: { fetch: vi.fn<typeof fetch>() } };
+
+    const withExt = await serviceEmblemRoute.request(`/${GUILD}.png`, {}, env);
+
+    expect(withExt.status).toBe(200);
+    expect([...new Uint8Array(await withExt.arrayBuffer())]).toStrictEqual([9]);
+
+    vi.mocked(searchGuild).mockRejectedValueOnce(new Error('not found'));
+    const nonDot = await serviceEmblemRoute.request('/GuildXpng', {}, env);
+
+    expect(nonDot.status).toBe(404);
+    expect(searchGuild).toHaveBeenCalledWith(expect.anything(), 'GuildXpng');
+  });
+});
+
+describe('legacy size redirect route', () => {
+  it('URL-encodes guildId in the redirect Location header', async () => {
+    const res = await serviceEmblemRoute.request('/Foo%20Bar%231/64.webp');
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/Foo%20Bar%231?size=64');
+  });
+});
+
+describe('custom emblem route', () => {
+  it('preserves foreground secondary color slot when primary color is omitted', async () => {
+    const res = await serviceEmblemRoute.request(
+      '/custom?background_id=2&foreground_id=5&foreground_secondary_color_id=473',
+      {},
+      makeEnv(),
+    );
+
+    expect(res.status).toBe(200);
+    expect(getEmblemBytes).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        background: { id: 2, colors: [undefined] },
+        foreground: { id: 5, colors: [undefined, 473] },
+        flags: [],
+      },
+      expect.anything(),
+      128,
+    );
+  });
+
+  it('treats empty, true, and 1 flip flags as enabled and false, FALSE, and 0 as disabled', async () => {
+    const res = await serviceEmblemRoute.request(
+      '/custom?flags_flip_bg_horizontal=&flags_flip_bg_vertical=false&flags_flip_fg_horizontal=0&flags_flip_fg_vertical=1',
+      {},
+      makeEnv(),
+    );
+
+    expect(res.status).toBe(200);
+    expect(getEmblemBytes).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        flags: ['FlipBackgroundHorizontal', 'FlipForegroundVertical'],
+      }),
+      expect.anything(),
+      128,
+    );
+
+    const uppercaseFalse = await serviceEmblemRoute.request('/custom?flags_flip_bg_horizontal=FALSE', {}, makeEnv());
+
+    expect(uppercaseFalse.status).toBe(200);
+    expect(getEmblemBytes).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ flags: [] }),
+      expect.anything(),
+      128,
+    );
+  });
+
+  it('returns 404 JSON when getEmblemBytes throws an HttpError(404)', async () => {
+    vi.mocked(getEmblemBytes).mockRejectedValueOnce(new HttpError(404, 'Color not found'));
+    const res = await serviceEmblemRoute.request('/custom?background_color_id=999999', {}, makeEnv());
+
+    expect(res.status).toBe(404);
+    expect(JSON.parse(await res.text())).toStrictEqual({ error: { message: 'Color not found', status: 404 } });
   });
 });

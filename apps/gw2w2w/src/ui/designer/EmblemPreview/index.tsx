@@ -3,7 +3,12 @@ import { useEffect, useRef } from 'react';
 
 import type { ColorRGB } from '@repo/emblem-renderer/pixels';
 import type { Color, Emblem } from '@repo/service-api/types';
-import { getFlipsFromFlags, IMAGE_DIMENSION, renderEmblemPixels } from '@repo/emblem-renderer/pixels';
+import {
+  DEFAULT_COLOR_RGB,
+  getFlipsFromFlags,
+  IMAGE_DIMENSION,
+  renderEmblemPixels,
+} from '@repo/emblem-renderer/pixels';
 import { isPresent } from '@repo/utils';
 
 import type { EmblemState } from '#ui/designer/types';
@@ -48,9 +53,9 @@ export function EmblemPreview({
     const myId = ++renderIdRef.current;
 
     const colorMap = new Map<number, ColorRGB>(colors.map((c) => [c.id, c.cloth.rgb]));
-    const bgRGB = colorMap.get(bgColorId ?? -1) ?? [0, 0, 0];
-    const fg1RGB = colorMap.get(fg1ColorId ?? -1) ?? [0, 0, 0];
-    const fg2RGB = colorMap.get(fg2ColorId ?? -1) ?? [0, 0, 0];
+    const bgRGB = colorMap.get(bgColorId ?? -1) ?? DEFAULT_COLOR_RGB;
+    const fg1RGB = colorMap.get(fg1ColorId ?? -1) ?? DEFAULT_COLOR_RGB;
+    const fg2RGB = colorMap.get(fg2ColorId ?? -1) ?? DEFAULT_COLOR_RGB;
 
     async function render() {
       try {

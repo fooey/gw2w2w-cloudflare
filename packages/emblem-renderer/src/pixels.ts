@@ -2,6 +2,7 @@
 /* eslint-disable no-bitwise */
 export const IMAGE_DIMENSION = 128;
 export type ColorRGB = readonly [number, number, number];
+export const DEFAULT_COLOR_RGB: ColorRGB = [255, 0, 0];
 
 export interface DecodedLayer {
   /** Raw RGBA pixels in row-major order, same layout as ImageData.data */

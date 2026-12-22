@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { DetailedError, hc, parseResponse } from 'hono/client';
 
-import type { EmblemSize } from '@repo/emblem-renderer';
+import type { EmblemSize, RenderableEmblem } from '@repo/emblem-renderer';
 import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import type { Color, Emblem, Guild } from '@repo/service-api/types';
@@ -48,7 +48,14 @@ export async function getColor(apiClient: ApiClient, colorId: number): Promise<C
 }
 
 export async function getColors(apiClient: ApiClient, colorIds: number[]): Promise<Color[]> {
-  return Promise.all(colorIds.map(async (id) => getColor(apiClient, id)));
+  try {
+    return await Promise.all(colorIds.map(async (id) => getColor(apiClient, id)));
+  } catch (error) {
+    if (error instanceof DetailedError && error.statusCode === 404) {
+      throw new HttpError(404, 'Color not found');
+    }
+    throw error;
+  }
 }
 
 export async function getEmblemLayer(
@@ -101,30 +108,41 @@ async function fetchLayerTextures(
   indices: number[],
   objectStore: ReturnType<typeof createCacheProviders>['objectStore'],
 ): Promise<(ArrayBuffer | null)[]> {
-  return getEmblemLayer(apiClient, layer, emblemId).then(async (def) =>
-    Promise.all(indices.map(async (i) => getTextureArrayBuffer(def.layers[i] ?? null, objectStore))),
-  );
+  let def: Emblem;
+  try {
+    def = await getEmblemLayer(apiClient, layer, emblemId);
+  } catch (error) {
+    if (error instanceof DetailedError && error.statusCode === 404) {
+      const label = layer === 'background' ? 'Background' : 'Foreground';
+      throw new HttpError(404, `${label} emblem not found`);
+    }
+    throw error;
+  }
+
+  return Promise.all(indices.map(async (i) => getTextureArrayBuffer(def.layers[i] ?? null, objectStore)));
 }
 
 async function renderEmblemImage(
   apiClient: ApiClient,
-  guildEmblem: NonNullable<Guild['emblem']>,
+  guildEmblem: RenderableEmblem,
   cacheProviders: ReturnType<typeof createCacheProviders>,
 ): Promise<ReturnType<typeof renderEmblem>> {
   const { objectStore } = cacheProviders;
   const backgroundId = guildEmblem.background.id;
   const foregroundId = guildEmblem.foreground.id;
-  const uniqueColorIds = [...new Set([...guildEmblem.background.colors, ...guildEmblem.foreground.colors])];
+  const uniqueColorIds = [
+    ...new Set(
+      [...guildEmblem.background.colors, ...guildEmblem.foreground.colors].filter(
+        (id): id is number => id !== undefined,
+      ),
+    ),
+  ];
 
   const [bgBufs, fgBufs, colors] = await Promise.all([
     backgroundId ? fetchLayerTextures(apiClient, 'background', backgroundId, [0], objectStore) : null,
     foregroundId ? fetchLayerTextures(apiClient, 'foreground', foregroundId, [1, 2], objectStore) : null,
-    uniqueColorIds.length > 0 ? getColors(apiClient, uniqueColorIds) : null,
+    uniqueColorIds.length > 0 ? getColors(apiClient, uniqueColorIds) : [],
   ]);
-
-  if (!colors) {
-    throw new HttpError(500, 'Colors not found');
-  }
 
   const bgBuf = bgBufs?.[0] ?? null;
   const fgBuf1 = fgBufs?.[0] ?? null;
@@ -135,7 +153,7 @@ async function renderEmblemImage(
 
 export async function getEmblemBytes(
   apiClient: ApiClient,
-  guildEmblem: NonNullable<Guild['emblem']>,
+  guildEmblem: RenderableEmblem,
   cacheProviders: ReturnType<typeof createCacheProviders>,
   size: EmblemSize = DEFAULT_EMBLEM_SIZE,
 ): Promise<Uint8Array> {

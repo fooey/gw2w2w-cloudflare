@@ -1,8 +1,11 @@
-// Minimal stub so `@cf-wasm/photon` resolves in plain Node/Vitest.
-// Only emblem-renderer/index.ts imports this at module-evaluation time;
-// none of the smoke-tested routes call into it at runtime.
+// Minimal stub so `@cf-wasm/photon` resolves in plain Node/Vitest without loading WASM.
 export const SamplingFilter = { CatmullRom: 0 } as const;
 export class PhotonImage {
+  // eslint-disable-next-line class-methods-use-this -- No-op stub for encodeEmblemWebp in unit tests.
+  public get_bytes_webp(): Uint8Array {
+    return new Uint8Array();
+  }
+
   // eslint-disable-next-line class-methods-use-this -- No-op Disposable stub required for `using`.
   public [Symbol.dispose](): void {}
 }

@@ -291,4 +291,22 @@ describe('renderEmblem', () => {
 
     expect(readPixel(raw, 2, 0, 0)).toStrictEqual([255, 0, 0]);
   });
+
+  it('uses the red fallback for an omitted primary foreground color while still mapping secondary', () => {
+    const emblem = {
+      background: { id: 1, colors: [undefined] },
+      foreground: { id: 1, colors: [undefined, 6] },
+      flags: [],
+    };
+    const colors: Color[] = [makeColor(6, [10, 200, 30])];
+    // fg1 covers top-left only; fg2 covers bottom-right only.
+    const fg1Buf = pngBufferFromPixels(new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 2, 2);
+    const fg2Buf = pngBufferFromPixels(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]), 2, 2);
+
+    const result = renderEmblem(emblem, colors, makeBgMaskBuffer(0, 0, 0, 0), fg1Buf, fg2Buf);
+    const raw = result.get_raw_pixels();
+
+    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([255, 0, 0]);
+    expect(readPixel(raw, 2, 1, 1)).toStrictEqual([10, 200, 30]);
+  });
 });

@@ -2,15 +2,35 @@
 /* eslint-disable no-bitwise */
 import { fliph, flipv, PhotonImage, resize, SamplingFilter } from '@cf-wasm/photon';
 
-import type { Color, Guild } from '@repo/service-api/types';
+import type { Color } from '@repo/service-api/types';
 
 import type { ColorRGB, DecodedLayer, RenderOptions } from './pixels';
 import type { EmblemSize } from './sizes';
-import { getFlipsFromFlags, IMAGE_DIMENSION, premultiplyAlpha, renderEmblemPixels, unpremultiplyAlpha } from './pixels';
+import {
+  DEFAULT_COLOR_RGB,
+  getFlipsFromFlags,
+  IMAGE_DIMENSION,
+  premultiplyAlpha,
+  renderEmblemPixels,
+  unpremultiplyAlpha,
+} from './pixels';
 
 export type { DecodedLayer, RenderOptions } from './pixels';
-export { type ColorRGB, renderEmblemPixels } from './pixels';
+export { type ColorRGB, DEFAULT_COLOR_RGB, renderEmblemPixels } from './pixels';
 export { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, type EmblemSize } from './sizes';
+
+/** Guild emblem or partial custom emblem where individual color slots may be omitted. */
+export interface RenderableEmblem {
+  readonly background: {
+    readonly id: number;
+    readonly colors: readonly (number | undefined)[];
+  };
+  readonly foreground: {
+    readonly id: number;
+    readonly colors: readonly (number | undefined)[];
+  };
+  readonly flags: readonly string[];
+}
 
 // Tuples are matched by the branch immediately below (not the generic object branch),
 // since homomorphic mapped types (`[K in keyof T]`) preserve tuple arity while the
@@ -67,7 +87,7 @@ export function resizeEmblemWebp(webp: Uint8Array, size: EmblemSize): Uint8Array
  * the JS garbage collector can't see: the caller owns it and must free it (e.g. with `using`).
  */
 export function renderEmblem(
-  emblem: DeepReadonly<Guild['emblem']>,
+  emblem: RenderableEmblem | undefined,
   colors: DeepReadonly<Color[]>,
   bgBuf: ArrayBuffer | null,
   fgBuf1: ArrayBuffer | null,
@@ -79,9 +99,9 @@ export function renderEmblem(
 
   const colorMap = new Map<number, ColorRGB>(colors.map((c) => [c.id, c.cloth.rgb] as [number, ColorRGB]));
 
-  const bgRGB = colorMap.get(emblem.background.colors[0] ?? -1) ?? [255, 0, 0];
-  const fg1RGB = colorMap.get(emblem.foreground.colors[0] ?? -1) ?? [255, 0, 0];
-  const fg2RGB = colorMap.get(emblem.foreground.colors[1] ?? -1) ?? [255, 0, 0];
+  const bgRGB = colorMap.get(emblem.background.colors[0] ?? -1) ?? DEFAULT_COLOR_RGB;
+  const fg1RGB = colorMap.get(emblem.foreground.colors[0] ?? -1) ?? DEFAULT_COLOR_RGB;
+  const fg2RGB = colorMap.get(emblem.foreground.colors[1] ?? -1) ?? DEFAULT_COLOR_RGB;
 
   return renderEmblemLayers(bgBuf, fgBuf1, fgBuf2, {
     flags: emblem.flags,
