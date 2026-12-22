@@ -260,25 +260,27 @@ export function LayerPicker({
             }}
             className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
           />
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              title="Previous layer"
-              onClick={handlePrev}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <ChevronLeftIcon className="size-4" />
-              Prev
-            </button>
-            <button
-              type="button"
-              title="Next layer"
-              onClick={handleNext}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              Next
-              <ChevronRightIcon className="size-4" />
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="isolate inline-flex rounded-md">
+              <button
+                type="button"
+                title="Previous layer"
+                onClick={handlePrev}
+                className="relative flex items-center gap-1 rounded-l-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                <ChevronLeftIcon className="size-4" />
+                Prev
+              </button>
+              <button
+                type="button"
+                title="Next layer"
+                onClick={handleNext}
+                className="relative -ml-px flex items-center gap-1 rounded-r-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                Next
+                <ChevronRightIcon className="size-4" />
+              </button>
+            </span>
             <button
               type="button"
               title="Undo — revert to opened value"
@@ -288,38 +290,40 @@ export function LayerPicker({
               <ArrowUturnLeftIcon className="size-4" />
               Undo
             </button>
-            <button
-              type="button"
-              title="Flip horizontal"
-              aria-pressed={isFlipH}
-              onClick={() => {
-                onToggleFlag(flipHFlag);
-              }}
-              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs focus:outline-none ${
-                isFlipH
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              <ArrowsRightLeftIcon className="size-4" />
-              Flip H
-            </button>
-            <button
-              type="button"
-              title="Flip vertical"
-              aria-pressed={isFlipV}
-              onClick={() => {
-                onToggleFlag(flipVFlag);
-              }}
-              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs focus:outline-none ${
-                isFlipV
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              <ArrowsUpDownIcon className="size-4" />
-              Flip V
-            </button>
+            <span className="isolate inline-flex rounded-md">
+              <button
+                type="button"
+                title="Flip horizontal"
+                aria-pressed={isFlipH}
+                onClick={() => {
+                  onToggleFlag(flipHFlag);
+                }}
+                className={`relative flex items-center gap-1 rounded-l-md border px-2 py-1 text-xs focus:z-10 focus:outline-none ${
+                  isFlipH
+                    ? 'z-10 border-indigo-500 bg-indigo-50 text-indigo-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <ArrowsRightLeftIcon className="size-4" />
+                Flip H
+              </button>
+              <button
+                type="button"
+                title="Flip vertical"
+                aria-pressed={isFlipV}
+                onClick={() => {
+                  onToggleFlag(flipVFlag);
+                }}
+                className={`relative -ml-px flex items-center gap-1 rounded-r-md border px-2 py-1 text-xs focus:z-10 focus:outline-none ${
+                  isFlipV
+                    ? 'z-10 border-indigo-500 bg-indigo-50 text-indigo-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <ArrowsUpDownIcon className="size-4" />
+                Flip V
+              </button>
+            </span>
             <button
               type="button"
               title="Random layer"

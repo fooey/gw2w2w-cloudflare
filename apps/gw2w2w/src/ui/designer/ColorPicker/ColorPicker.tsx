@@ -189,25 +189,27 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
           </div>
 
           {/* Nav controls */}
-          <div className="flex gap-1 border-b border-gray-200 pt-1 pb-2">
-            <button
-              type="button"
-              title="Previous color"
-              onClick={handlePrev}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <ChevronLeftIcon className="size-4" />
-              Prev
-            </button>
-            <button
-              type="button"
-              title="Next color"
-              onClick={handleNext}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              Next
-              <ChevronRightIcon className="size-4" />
-            </button>
+          <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pt-1 pb-2">
+            <span className="isolate inline-flex rounded-md">
+              <button
+                type="button"
+                title="Previous color"
+                onClick={handlePrev}
+                className="relative flex items-center gap-1 rounded-l-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                <ChevronLeftIcon className="size-4" />
+                Prev
+              </button>
+              <button
+                type="button"
+                title="Next color"
+                onClick={handleNext}
+                className="relative -ml-px flex items-center gap-1 rounded-r-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                Next
+                <ChevronRightIcon className="size-4" />
+              </button>
+            </span>
             <button
               type="button"
               title="Undo — revert to opened value"
