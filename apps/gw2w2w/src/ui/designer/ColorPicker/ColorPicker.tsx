@@ -226,6 +226,14 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
               <SparklesIcon className="size-4" />
               Random
             </button>
+            <button
+              type="button"
+              onClick={applyAndClose}
+              className="flex items-center gap-1 rounded-md border border-transparent bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 focus:outline-none"
+            >
+              <CheckIcon className="size-4" />
+              Apply
+            </button>
           </div>
 
           {/* Hue filter */}

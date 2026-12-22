@@ -173,6 +173,10 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
             }}
             colors={colors}
             colorIds={emblem.background.colors}
+            flags={emblem.flags}
+            onToggleFlag={(flag) => {
+              setEmblem((prev) => ({ ...prev, flags: toggleFlag(prev.flags, flag) }));
+            }}
             label="Layer"
           />
 
@@ -226,6 +230,10 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
             }}
             colors={colors}
             colorIds={emblem.foreground.colors}
+            flags={emblem.flags}
+            onToggleFlag={(flag) => {
+              setEmblem((prev) => ({ ...prev, flags: toggleFlag(prev.flags, flag) }));
+            }}
             label="Layer"
           />
 

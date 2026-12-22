@@ -1,4 +1,6 @@
 import {
+  ArrowsRightLeftIcon,
+  ArrowsUpDownIcon,
   ArrowUturnLeftIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -12,7 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Color, Emblem } from '@repo/service-api/types';
 import { isPresent } from '@repo/utils';
 
-import type { EmblemState } from '#ui/designer/types';
+import type { EmblemFlag, EmblemState } from '#ui/designer/types';
 import { EmblemPreview } from '#ui/designer/EmblemPreview';
 import { getCryptoRandomUint32, getRandomIndex } from '#ui/designer/random';
 
@@ -23,6 +25,8 @@ interface LayerPickerProps {
   onChange: (id: number | null) => void;
   colors: Color[];
   colorIds: readonly (number | null)[];
+  flags: EmblemFlag[];
+  onToggleFlag: (flag: EmblemFlag) => void;
   label?: string;
 }
 
@@ -77,12 +81,13 @@ function makeEmblemState(
   layerType: 'background' | 'foreground',
   layerId: number | null,
   colorIds: readonly (number | null)[],
+  flags: EmblemFlag[],
 ): EmblemState {
   if (layerType === 'background') {
     return {
       background: { id: layerId, colors: [colorIds[0] ?? null] as [number | null] },
       foreground: { id: null, colors: [null, null] },
-      flags: [],
+      flags,
     };
   }
   return {
@@ -91,7 +96,7 @@ function makeEmblemState(
       id: layerId,
       colors: [colorIds[0] ?? null, colorIds[1] ?? null] as [number | null, number | null],
     },
-    flags: [],
+    flags,
   };
 }
 
@@ -102,6 +107,8 @@ export function LayerPicker({
   onChange,
   colors,
   colorIds,
+  flags,
+  onToggleFlag,
   label = 'Layer',
 }: LayerPickerProps) {
   const [open, setOpen] = useState(false);
@@ -126,7 +133,12 @@ export function LayerPicker({
     return result.slice(0, MAX_VISIBLE);
   })();
 
-  const triggerEmblem = makeEmblemState(layerType, value, colorIds);
+  const triggerEmblem = makeEmblemState(layerType, value, colorIds, flags);
+
+  const flipHFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundHorizontal' : 'FlipForegroundHorizontal';
+  const flipVFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundVertical' : 'FlipForegroundVertical';
+  const isFlipH = flags.includes(flipHFlag);
+  const isFlipV = flags.includes(flipVFlag);
 
   const backgrounds = layerType === 'background' ? layers : ([] as Emblem[]);
   const foregrounds = layerType === 'foreground' ? layers : ([] as Emblem[]);
@@ -248,7 +260,7 @@ export function LayerPicker({
             }}
             className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
           />
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             <button
               type="button"
               title="Previous layer"
@@ -278,12 +290,52 @@ export function LayerPicker({
             </button>
             <button
               type="button"
+              title="Flip horizontal"
+              aria-pressed={isFlipH}
+              onClick={() => {
+                onToggleFlag(flipHFlag);
+              }}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs focus:outline-none ${
+                isFlipH
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              <ArrowsRightLeftIcon className="size-4" />
+              Flip H
+            </button>
+            <button
+              type="button"
+              title="Flip vertical"
+              aria-pressed={isFlipV}
+              onClick={() => {
+                onToggleFlag(flipVFlag);
+              }}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs focus:outline-none ${
+                isFlipV
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              <ArrowsUpDownIcon className="size-4" />
+              Flip V
+            </button>
+            <button
+              type="button"
               title="Random layer"
               onClick={handleRandom}
               className="ml-auto flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
             >
               <SparklesIcon className="size-4" />
               Random
+            </button>
+            <button
+              type="button"
+              onClick={applyAndClose}
+              className="flex items-center gap-1 rounded-md border border-transparent bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 focus:outline-none"
+            >
+              <CheckIcon className="size-4" />
+              Apply
             </button>
           </div>
         </div>
@@ -294,7 +346,7 @@ export function LayerPicker({
             {open &&
               filtered.map((layer) => {
                 const isSelected = layer.id === value;
-                const thumbEmblem = makeEmblemState(layerType, layer.id, colorIds);
+                const thumbEmblem = makeEmblemState(layerType, layer.id, colorIds, flags);
                 return (
                   <LayerThumb
                     key={layer.id}
