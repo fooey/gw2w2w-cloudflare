@@ -2,28 +2,28 @@ import { describe, expect, it } from 'vitest';
 
 import type { Color } from '@repo/service-api/types';
 
-import { rgbToOklch, sortColors } from './sorting';
+import { rgbToOklab, sortColors } from './sorting';
 
 function makeColor(id: number, name: string, rgb: [number, number, number]): Color {
   const material: Color['cloth'] = { brightness: 0, contrast: 0, hue: 0, saturation: 0, lightness: 0, rgb };
   return { id, name, base_rgb: rgb, cloth: material, leather: material, metal: material, categories: [] };
 }
 
-describe('rgbToOklch', () => {
+describe('rgbToOklab', () => {
   it('ranks bright yellow perceptually lighter than pure blue', () => {
-    const blue = rgbToOklch([0, 0, 255]);
-    const yellow = rgbToOklch([255, 255, 0]);
+    const blue = rgbToOklab([0, 0, 255]);
+    const yellow = rgbToOklab([255, 255, 0]);
 
-    expect(yellow.l).toBeGreaterThan(blue.l + 0.4);
+    expect(yellow.lightness).toBeGreaterThan(blue.lightness + 0.4);
   });
 
   it('gives near-black and near-white low chroma compared to vivid colors', () => {
-    const nearBlack = rgbToOklch([18, 0, 42]);
-    const nearWhite = rgbToOklch([240, 245, 255]);
-    const vividRed = rgbToOklch([238, 37, 0]);
+    const nearBlack = rgbToOklab([18, 0, 42]);
+    const nearWhite = rgbToOklab([240, 245, 255]);
+    const vividRed = rgbToOklab([238, 37, 0]);
 
-    expect(nearBlack.c).toBeLessThan(vividRed.c / 2);
-    expect(nearWhite.c).toBeLessThan(vividRed.c / 5);
+    expect(nearBlack.chroma).toBeLessThan(vividRed.chroma / 2);
+    expect(nearWhite.chroma).toBeLessThan(vividRed.chroma / 5);
   });
 });
 

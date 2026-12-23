@@ -19,78 +19,85 @@ export interface SortEntry {
   dir: SortDir;
 }
 
-interface Oklch {
+interface OklabColor {
   /** Perceptual lightness in [0, 1] */
-  readonly l: number;
+  readonly lightness: number;
   /** Perceptual chroma (colorfulness), ~0 for neutrals up to ~0.33 for sRGB primaries */
-  readonly c: number;
+  readonly chroma: number;
   /** Perceptual hue in [0, 360), rotated so sRGB reds start near 0° instead of wrapping across 0°/360° */
-  readonly h: number;
+  readonly hue: number;
   /** OKLab green–red opponent axis */
-  readonly a: number;
+  readonly labA: number;
   /** OKLab blue–yellow opponent axis */
-  readonly b: number;
+  readonly labB: number;
 }
 
 /** Colors below this OKLCH chroma read as achromatic (black/gray/white) and are grouped separately in Hue sort. */
 const NEUTRAL_CHROMA_THRESHOLD = 0.025;
 /** Floating-point epsilon below which OKLCH chroma is treated as exact zero (pure grays/black/white). */
 const ZERO_CHROMA_EPSILON = 1e-4;
+/** Band index assigned to achromatic neutrals so they sort lowest (before band 0 reds) in Hue sort. */
+const NEUTRAL_HUE_BAND = -1;
 /** Rotate OKLCH hue so pure sRGB red (~29°) sits cleanly in band 0 without splitting crimson/red across top & bottom. */
 const HUE_ROTATION_DEG = 15;
+const DEGREES_PER_CIRCLE = 360;
+const RAD_TO_DEG = 180 / Math.PI;
 const HUE_BAND_COUNT = 16;
-const HUE_BAND_WIDTH = 360 / HUE_BAND_COUNT;
+const HUE_BAND_WIDTH = DEGREES_PER_CIRCLE / HUE_BAND_COUNT;
 
 function srgbToLinear(channel: number): number {
-  const v = channel / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const normalized = channel / 255;
+  // IEC 61966-2-1 sRGB electro-optical transfer function (EOTF)
+  return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
 }
 
 /**
- * Converts an sRGB triple (0–255) to perceptual OKLCH (CSS Color 4 / Björn Ottosson).
+ * Converts an sRGB triple (0–255) to perceptual OKLab / OKLCH (CSS Color 4 / Björn Ottosson).
  *
  * The GW2 Color API's own hue/saturation/lightness fields are shader modifiers applied to base_rgb,
- * not the perceptual values of the rendered dye, so we derive OKLCH directly from `cloth.rgb`.
+ * not the perceptual values of the rendered dye, so we derive OKLab directly from `cloth.rgb`.
  */
-export function rgbToOklch(rgb: readonly [number, number, number]): Oklch {
-  const r = srgbToLinear(rgb[0]);
-  const g = srgbToLinear(rgb[1]);
-  const b = srgbToLinear(rgb[2]);
+export function rgbToOklab(rgb: readonly [number, number, number]): OklabColor {
+  const linearR = srgbToLinear(rgb[0]);
+  const linearG = srgbToLinear(rgb[1]);
+  const linearB = srgbToLinear(rgb[2]);
 
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  // Linear sRGB -> LMS cone responses (Ottosson M1)
+  const lmsL = Math.cbrt(0.4122214708 * linearR + 0.5363325363 * linearG + 0.0514459929 * linearB);
+  const lmsM = Math.cbrt(0.2119034982 * linearR + 0.6806995451 * linearG + 0.1073969566 * linearB);
+  const lmsS = Math.cbrt(0.0883024619 * linearR + 0.2817188376 * linearG + 0.6299787005 * linearB);
 
-  const okL = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-  const okA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const okB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  // Cube-root LMS -> OKLab (L, a, b) (Ottosson M2)
+  const lightness = 0.2104542553 * lmsL + 0.793617785 * lmsM - 0.0040720468 * lmsS;
+  const labA = 1.9779984951 * lmsL - 2.428592205 * lmsM + 0.4505937099 * lmsS;
+  const labB = 0.0259040371 * lmsL + 0.7827717662 * lmsM - 0.808675766 * lmsS;
 
-  const c = Math.hypot(okA, okB);
-  const rawHue = (Math.atan2(okB, okA) * 180) / Math.PI;
-  const h = (((rawHue - HUE_ROTATION_DEG) % 360) + 360) % 360;
+  const chroma = Math.hypot(labA, labB);
+  const rawHue = Math.atan2(labB, labA) * RAD_TO_DEG;
+  const hue = (((rawHue - HUE_ROTATION_DEG) % DEGREES_PER_CIRCLE) + DEGREES_PER_CIRCLE) % DEGREES_PER_CIRCLE;
 
-  return { l: okL, c, h, a: okA, b: okB };
+  return { lightness, chroma, hue, labA, labB };
 }
 
 const PRIMARY_TARGETS = {
-  red: rgbToOklch([255, 0, 0]),
-  green: rgbToOklch([0, 255, 0]),
-  blue: rgbToOklch([0, 0, 255]),
+  red: rgbToOklab([255, 0, 0]),
+  green: rgbToOklab([0, 255, 0]),
+  blue: rgbToOklab([0, 0, 255]),
 } as const;
 
 /** Perceptual Euclidean distance (ΔE) in 3D OKLab from a pure sRGB primary. */
-function oklabDistance(oklch: Oklch, target: Oklch): number {
-  return Math.hypot(oklch.l - target.l, oklch.a - target.a, oklch.b - target.b);
+function oklabDistance(color: OklabColor, target: OklabColor): number {
+  return Math.hypot(color.lightness - target.lightness, color.labA - target.labA, color.labB - target.labB);
 }
 
 interface SortableColor {
   readonly color: Color;
-  readonly oklch: Oklch;
+  readonly oklab: OklabColor;
 }
 
-function hueBand(oklch: Oklch): number {
-  if (oklch.c < NEUTRAL_CHROMA_THRESHOLD) return -1;
-  return Math.floor(oklch.h / HUE_BAND_WIDTH);
+function hueBand(color: OklabColor): number {
+  if (color.chroma < NEUTRAL_CHROMA_THRESHOLD) return NEUTRAL_HUE_BAND;
+  return Math.floor(color.hue / HUE_BAND_WIDTH);
 }
 
 function compareByKey(a: SortableColor, b: SortableColor, key: SortKey): number {
@@ -102,26 +109,26 @@ function compareByKey(a: SortableColor, b: SortableColor, key: SortKey): number 
       return a.color.name.localeCompare(b.color.name);
     }
     case 'hue': {
-      // Neutrals (band -1) sort lowest (black -> white), followed by 16 perceptual hue bands
+      // Neutrals sort lowest (black -> white), followed by 16 perceptual hue bands
       // each ordered dark -> light so swatches form smooth bands instead of brightness confetti.
-      const bandDiff = hueBand(a.oklch) - hueBand(b.oklch);
+      const bandDiff = hueBand(a.oklab) - hueBand(b.oklab);
       if (bandDiff !== 0) return bandDiff;
-      return a.oklch.l - b.oklch.l || a.oklch.c - b.oklch.c;
+      return a.oklab.lightness - b.oklab.lightness || a.oklab.chroma - b.oklab.chroma;
     }
     case 'chroma': {
-      const aChroma = a.oklch.c < ZERO_CHROMA_EPSILON ? 0 : a.oklch.c;
-      const bChroma = b.oklch.c < ZERO_CHROMA_EPSILON ? 0 : b.oklch.c;
-      return aChroma - bChroma || a.oklch.l - b.oklch.l;
+      const aChroma = a.oklab.chroma < ZERO_CHROMA_EPSILON ? 0 : a.oklab.chroma;
+      const bChroma = b.oklab.chroma < ZERO_CHROMA_EPSILON ? 0 : b.oklab.chroma;
+      return aChroma - bChroma || a.oklab.lightness - b.oklab.lightness;
     }
     case 'lightness': {
-      return a.oklch.l - b.oklch.l || a.oklch.h - b.oklch.h;
+      return a.oklab.lightness - b.oklab.lightness || a.oklab.hue - b.oklab.hue;
     }
     case 'red':
     case 'green':
     case 'blue': {
       const target = PRIMARY_TARGETS[key];
-      const diff = oklabDistance(a.oklch, target) - oklabDistance(b.oklch, target);
-      return diff || a.oklch.l - b.oklch.l;
+      const diff = oklabDistance(a.oklab, target) - oklabDistance(b.oklab, target);
+      return diff || a.oklab.lightness - b.oklab.lightness;
     }
     default: {
       const exhaustive: never = key;
@@ -134,7 +141,7 @@ export function sortColors(colors: Color[], sort: SortEntry | null): Color[] {
   if (!sort) return colors;
   const decorated: SortableColor[] = colors.map((color) => ({
     color,
-    oklch: rgbToOklch(color.cloth.rgb),
+    oklab: rgbToOklab(color.cloth.rgb),
   }));
   decorated.sort((a, b) => {
     const cmp = compareByKey(a, b, sort.key);
