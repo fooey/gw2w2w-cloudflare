@@ -205,6 +205,19 @@ describe('renderEmblemPixels', () => {
     ).toThrow('Layer dimension mismatch: expected 2x2 (4 px), got 2x2 (1 px)');
   });
 
+  it('throws when a layer has zero or non-integer dimensions', () => {
+    const emptyData = new Uint8Array(0);
+    const zeroLayer: DecodedLayer = { data: emptyData, u32: new Uint32Array(0), width: 0, height: 0 };
+
+    expect(() =>
+      renderEmblemPixels(zeroLayer, null, null, {
+        bgRGB: [0, 0, 0],
+        fg1RGB: [0, 0, 0],
+        fg2RGB: [0, 0, 0],
+      }),
+    ).toThrow('Invalid layer dimensions: 0x0');
+  });
+
   it('applies background and foreground flip flags via coordinate indexing', () => {
     // 2x2 bg mask with distinct alpha markers per corner: TL=10, TR=20, BL=30, BR=40.
     const bgData = new Uint8Array([10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 40, 0, 0, 255]);

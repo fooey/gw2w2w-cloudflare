@@ -10,8 +10,19 @@ let cachePromise: Promise<Cache> | null = null;
 const decodedLayerCache = new Map<string, Promise<DecodedLayer>>();
 
 async function openTextureCache(): Promise<Cache> {
-  cachePromise ??= caches.open(CACHE_NAME);
-  return cachePromise;
+  if (cachePromise) return cachePromise;
+
+  const open = async (): Promise<Cache> => {
+    try {
+      return await caches.open(CACHE_NAME);
+    } catch (error) {
+      if (cachePromise === pending) cachePromise = null;
+      throw error;
+    }
+  };
+  const pending = open();
+  cachePromise = pending;
+  return pending;
 }
 
 /** Returns the /api/texture proxy URL for a given GW2 render URL */
@@ -48,8 +59,13 @@ export function clearTextureCacheMark() {
 export async function clearTextureCache(): Promise<void> {
   decodedLayerCache.clear();
   cachePromise = null;
-  await caches.delete(CACHE_NAME);
-  clearTextureCacheMark();
+  try {
+    await caches.delete(CACHE_NAME);
+  } finally {
+    decodedLayerCache.clear();
+    cachePromise = null;
+    clearTextureCacheMark();
+  }
 }
 
 /**

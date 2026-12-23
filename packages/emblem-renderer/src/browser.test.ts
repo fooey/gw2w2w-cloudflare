@@ -139,4 +139,25 @@ describe('decodeLayer', () => {
 
     await expect(decodeLayer(rgbPng)).rejects.toThrow('Unsupported PNG format');
   });
+
+  it('rejects zero-dimension PNGs, duplicate IHDR chunks, and truncated trailing bytes without IEND', async () => {
+    const zeroPng = await buildPng(0, 1, new Uint8Array([0]));
+
+    await expect(decodeLayer(zeroPng)).rejects.toThrow('Invalid PNG dimensions: 0x1');
+
+    const validPng = new Uint8Array(await buildPng(1, 1, new Uint8Array([0, 1, 2, 3, 255])));
+    // Strip the 12-byte IEND chunk and append 5 truncated header bytes.
+    const truncated = new Uint8Array(validPng.length - 12 + 5);
+    truncated.set(validPng.subarray(0, -12), 0);
+
+    await expect(decodeLayer(truncated.buffer)).rejects.toThrow('Truncated PNG chunk');
+
+    // Duplicate the 25-byte IHDR chunk right after the first IHDR chunk (bytes 8..33).
+    const dupIhdr = new Uint8Array(validPng.length + 25);
+    dupIhdr.set(validPng.subarray(0, 33), 0);
+    dupIhdr.set(validPng.subarray(8, 33), 33);
+    dupIhdr.set(validPng.subarray(33), 58);
+
+    await expect(decodeLayer(dupIhdr.buffer)).rejects.toThrow('Duplicate PNG IHDR chunk');
+  });
 });

@@ -113,7 +113,13 @@ export function LayerPicker({
 }: LayerPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const flipHFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundHorizontal' : 'FlipForegroundHorizontal';
+  const flipVFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundVertical' : 'FlipForegroundVertical';
+  const isFlipH = flags.includes(flipHFlag);
+  const isFlipV = flags.includes(flipVFlag);
   const committedRef = useRef<number | null | undefined>(value);
+  const selectedRef = useRef<number | null | undefined>(value);
+  const committedFlipsRef = useRef({ h: isFlipH, v: isFlipV });
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -135,22 +141,26 @@ export function LayerPicker({
 
   const triggerEmblem = makeEmblemState(layerType, value, colorIds, flags);
 
-  const flipHFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundHorizontal' : 'FlipForegroundHorizontal';
-  const flipVFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundVertical' : 'FlipForegroundVertical';
-  const isFlipH = flags.includes(flipHFlag);
-  const isFlipV = flags.includes(flipVFlag);
-
   const backgrounds = layerType === 'background' ? layers : ([] as Emblem[]);
   const foregrounds = layerType === 'foreground' ? layers : ([] as Emblem[]);
 
+  function revertFlips() {
+    if (isFlipH !== committedFlipsRef.current.h) onToggleFlag(flipHFlag);
+    if (isFlipV !== committedFlipsRef.current.v) onToggleFlag(flipVFlag);
+  }
+
   function handleSelect(id: number) {
     committedRef.current = id;
+    selectedRef.current = id;
+    committedFlipsRef.current = { h: isFlipH, v: isFlipV };
     onChange(id);
     setOpen(false);
     setSearch('');
   }
 
   function revertAndClose() {
+    revertFlips();
+    selectedRef.current = committedRef.current;
     onChange(committedRef.current ?? null);
     setOpen(false);
     setSearch('');
@@ -158,13 +168,17 @@ export function LayerPicker({
 
   function applyAndClose() {
     committedRef.current = value;
+    selectedRef.current = value;
+    committedFlipsRef.current = { h: isFlipH, v: isFlipV };
     setOpen(false);
     setSearch('');
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
+    if (!open) return;
     if (e.key === 'Escape') revertAndClose();
-    if (e.key === 'Enter') applyAndClose();
+    if (e.key === 'Enter' && e.target === searchRef.current) applyAndClose();
+    if (e.target instanceof HTMLInputElement) return;
     if (e.key === 'ArrowLeft') handlePrev();
     if (e.key === 'ArrowRight') handleNext();
   }
@@ -173,17 +187,25 @@ export function LayerPicker({
     const idx = layers.findIndex((l) => l.id === value);
     const newIdx = idx <= 0 ? layers.length - 1 : idx - 1;
     const layer = layers[newIdx];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   function handleNext() {
     const idx = layers.findIndex((l) => l.id === value);
     const newIdx = idx === -1 || idx >= layers.length - 1 ? 0 : idx + 1;
     const layer = layers[newIdx];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   function handleUndo() {
+    revertFlips();
+    selectedRef.current = committedRef.current;
     onChange(committedRef.current ?? null);
   }
 
@@ -191,7 +213,10 @@ export function LayerPicker({
     const index = getRandomIndex(layers.length, getCryptoRandomUint32());
     if (index === null) return;
     const layer = layers[index];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   return (
@@ -202,7 +227,11 @@ export function LayerPicker({
       <button
         type="button"
         onClick={() => {
-          committedRef.current = value;
+          if (!open) {
+            committedRef.current = value;
+            selectedRef.current = value;
+            committedFlipsRef.current = { h: isFlipH, v: isFlipV };
+          }
           setOpen((v) => !v);
         }}
         className="flex w-full items-center gap-2 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm shadow-sm hover:bg-gray-50 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
@@ -232,9 +261,6 @@ export function LayerPicker({
         className={`fixed inset-y-0 right-0 z-30 flex w-full flex-col bg-white shadow-xl transition-transform duration-200 ease-out sm:w-1/2 ${
           open ? 'translate-x-0' : 'pointer-events-none translate-x-full'
         }`}
-        onMouseLeave={() => {
-          onChange(committedRef.current ?? null);
-        }}
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3">
@@ -347,7 +373,12 @@ export function LayerPicker({
         </div>
 
         {/* Layer grid */}
-        <div className="flex-1 overflow-y-auto p-3">
+        <div
+          className="flex-1 overflow-y-auto p-3"
+          onMouseLeave={() => {
+            onChange(selectedRef.current ?? null);
+          }}
+        >
           <div className="grid grid-cols-[repeat(auto-fill,minmax(48px,1fr))] gap-2">
             {open &&
               filtered.map((layer) => {

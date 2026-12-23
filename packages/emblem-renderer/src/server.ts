@@ -52,7 +52,7 @@ function resizePremultipliedPixels(pixels: Uint8Array, width: number, height: nu
  * All temporary WASM images are created and freed here; `layer.data` is not mutated.
  */
 export function encodeEmblemWebp(layer: Readonly<DecodedLayer>, size: EmblemSize): Uint8Array {
-  if (size === IMAGE_DIMENSION) {
+  if (layer.width === size && layer.height === size) {
     using image = new PhotonImage(layer.data, layer.width, layer.height);
     return image.get_bytes_webp();
   }

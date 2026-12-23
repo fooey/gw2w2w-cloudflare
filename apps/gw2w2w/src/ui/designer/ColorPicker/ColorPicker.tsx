@@ -33,6 +33,7 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
   const [activeRarity, setActiveRarity] = useState<string | null>(null);
   const [sort, setSort] = useState<SortEntry | null>({ key: 'hue', dir: 'asc' });
   const committedRef = useRef(value);
+  const selectedRef = useRef(value);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -60,12 +61,14 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
 
   function handleSelect(colorId: number) {
     committedRef.current = colorId;
+    selectedRef.current = colorId;
     onChange?.(colorId);
     setOpen(false);
     setSearch('');
   }
 
   function revertAndClose() {
+    selectedRef.current = committedRef.current;
     onChange?.(committedRef.current ?? null);
     setOpen(false);
     setSearch('');
@@ -73,13 +76,16 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
 
   function applyAndClose() {
     committedRef.current = value;
+    selectedRef.current = value;
     setOpen(false);
     setSearch('');
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
+    if (!open) return;
     if (e.key === 'Escape') revertAndClose();
-    if (e.key === 'Enter') applyAndClose();
+    if (e.key === 'Enter' && e.target === searchRef.current) applyAndClose();
+    if (e.target instanceof HTMLInputElement) return;
     if (e.key === 'ArrowLeft') handlePrev();
     if (e.key === 'ArrowRight') handleNext();
   }
@@ -88,17 +94,24 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
     const idx = filtered.findIndex((c) => c.id === value);
     const newIdx = idx <= 0 ? filtered.length - 1 : idx - 1;
     const color = filtered[newIdx];
-    if (color) onChange?.(color.id);
+    if (color) {
+      selectedRef.current = color.id;
+      onChange?.(color.id);
+    }
   }
 
   function handleNext() {
     const idx = filtered.findIndex((c) => c.id === value);
     const newIdx = idx === -1 || idx >= filtered.length - 1 ? 0 : idx + 1;
     const color = filtered[newIdx];
-    if (color) onChange?.(color.id);
+    if (color) {
+      selectedRef.current = color.id;
+      onChange?.(color.id);
+    }
   }
 
   function handleUndo() {
+    selectedRef.current = committedRef.current;
     onChange?.(committedRef.current ?? null);
   }
 
@@ -106,7 +119,10 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
     const index = getRandomIndex(filtered.length, getCryptoRandomUint32());
     if (index === null) return;
     const color = filtered[index];
-    if (color) onChange?.(color.id);
+    if (color) {
+      selectedRef.current = color.id;
+      onChange?.(color.id);
+    }
   }
 
   return (
@@ -117,7 +133,10 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
       <button
         type="button"
         onClick={() => {
-          committedRef.current = value;
+          if (!open) {
+            committedRef.current = value;
+            selectedRef.current = value;
+          }
           setOpen((v) => !v);
         }}
         className="flex w-full items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm hover:bg-gray-50 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
@@ -144,9 +163,6 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
         className={`fixed inset-y-0 right-0 z-30 flex w-full flex-col bg-white shadow-xl transition-transform duration-200 ease-out sm:w-1/2 ${
           open ? 'translate-x-0' : 'pointer-events-none translate-x-full'
         }`}
-        onMouseLeave={() => {
-          onChange?.(committedRef.current ?? null);
-        }}
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3">
@@ -327,7 +343,12 @@ export function ColorPicker({ colors, label = 'Color', value, onChange }: ColorP
         </div>
 
         {/* Swatch grid */}
-        <div className="flex-1 overflow-y-auto p-4 pr-3">
+        <div
+          className="flex-1 overflow-y-auto p-4 pr-3"
+          onMouseLeave={() => {
+            onChange?.(selectedRef.current ?? null);
+          }}
+        >
           <div className="grid grid-cols-[repeat(auto-fill,minmax(1.5rem,1fr))] gap-1">
             {filtered.map((color) => {
               const isSelected = color.id === value;

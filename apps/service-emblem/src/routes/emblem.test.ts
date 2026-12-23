@@ -178,7 +178,11 @@ describe('custom emblem route', () => {
       128,
     );
 
-    const uppercaseFalse = await serviceEmblemRoute.request('/custom?flags_flip_bg_horizontal=FALSE', {}, makeEnv());
+    const uppercaseFalse = await serviceEmblemRoute.request(
+      '/custom?flags_flip_bg_horizontal=%20FALSE%20',
+      {},
+      makeEnv(),
+    );
 
     expect(uppercaseFalse.status).toBe(200);
     expect(getEmblemBytes).toHaveBeenLastCalledWith(

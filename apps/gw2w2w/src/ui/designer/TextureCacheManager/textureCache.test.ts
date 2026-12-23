@@ -82,4 +82,42 @@ describe('fetchDecodedLayer', () => {
     await expect(fetchDecodedLayer(url)).resolves.toBe(recovered);
     expect(decodeLayer).toHaveBeenCalledTimes(2);
   });
+
+  it('recovers after a transient caches.open rejection', async () => {
+    const url = 'https://render.guildwars2.com/file/TEST/3.png';
+    const proxyUrl = `/api/texture?url=${encodeURIComponent(url)}`;
+    const { open } = stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
+    const recovered = makeDecodedLayer(77);
+    open.mockRejectedValueOnce(new Error('storage busy'));
+    vi.mocked(decodeLayer).mockResolvedValueOnce(recovered);
+
+    await expect(fetchDecodedLayer(url)).rejects.toThrow('storage busy');
+    await expect(fetchDecodedLayer(url)).resolves.toBe(recovered);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears decoded entries populated while caches.delete is still pending', async () => {
+    const url = 'https://render.guildwars2.com/file/TEST/4.png';
+    const proxyUrl = `/api/texture?url=${encodeURIComponent(url)}`;
+    const { del } = stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
+    const layerA = makeDecodedLayer(1);
+    const layerB = makeDecodedLayer(2);
+    vi.mocked(decodeLayer).mockResolvedValueOnce(layerA).mockResolvedValueOnce(layerB);
+
+    const { promise: deletePromise, resolve: resolveDelete } = Promise.withResolvers<boolean>();
+    del.mockImplementationOnce(async () => deletePromise);
+
+    const clearing = clearTextureCache();
+    // Load while caches.delete is still in flight
+    const duringClear = await fetchDecodedLayer(url);
+
+    expect(duringClear).toBe(layerA);
+
+    resolveDelete(true);
+    await clearing;
+
+    // Next fetch must not reuse the pre-clear entry
+    await expect(fetchDecodedLayer(url)).resolves.toBe(layerB);
+    expect(decodeLayer).toHaveBeenCalledTimes(2);
+  });
 });

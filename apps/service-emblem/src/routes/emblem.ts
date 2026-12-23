@@ -26,7 +26,7 @@ function stripRedirectExtension(guildId: string): string {
 
 function isFlagEnabled(value: string | undefined): boolean {
   if (value === undefined) return false;
-  const normalized = value.toLowerCase();
+  const normalized = value.trim().toLowerCase();
   return normalized !== 'false' && normalized !== '0';
 }
 

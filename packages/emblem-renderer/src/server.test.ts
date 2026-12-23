@@ -79,6 +79,21 @@ describe('encodeEmblemWebp', () => {
     expect(decodedSize(webp)).toStrictEqual([16, 16]);
   });
 
+  it('skips resizing when the layer already matches a non-128 target size, and resizes non-128 layers to 128', () => {
+    const layer16 = makeLayer(new Uint8Array(16 * 16 * 4), 16, 16);
+    const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
+
+    const encoded16 = encodeEmblemWebp(layer16, 16);
+
+    expect(decodedSize(encoded16)).toStrictEqual([16, 16]);
+    // 1 PhotonImage for direct encode (no resize) + 1 in decodedSize
+    expect(dispose).toHaveBeenCalledTimes(2);
+
+    const encoded128 = encodeEmblemWebp(layer16, 128);
+
+    expect(decodedSize(encoded128)).toStrictEqual([128, 128]);
+  });
+
   it("frees every WASM image it creates and does not mutate the caller's layer", () => {
     const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4);
     data.set([200, 100, 50, 128], 0);

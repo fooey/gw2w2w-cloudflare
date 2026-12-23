@@ -42,6 +42,9 @@ function resolveOutputDimensions(
   const ref = bg ?? fg1 ?? fg2;
   const width = ref?.width ?? IMAGE_DIMENSION;
   const height = ref?.height ?? IMAGE_DIMENSION;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error(`Invalid layer dimensions: ${width}x${height}`);
+  }
   const expectedLen = width * height;
 
   for (const layer of [bg, fg1, fg2]) {

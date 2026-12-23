@@ -17,6 +17,36 @@ function hasPngSignature(bytes: Uint8Array): boolean {
   return PNG_SIGNATURE.every((expected, i) => bytes[i] === expected);
 }
 
+const MAX_PNG_DIMENSION = 0x7f_ff_ff_ff;
+
+function parseIhdrChunk(
+  bytes: Uint8Array,
+  dataStart: number,
+  length: number,
+): {
+  readonly width: number;
+  readonly height: number;
+} {
+  if (length !== 13) throw new Error('Invalid PNG IHDR chunk');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(dataStart);
+  const height = view.getUint32(dataStart + 4);
+  if (width === 0 || height === 0 || width > MAX_PNG_DIMENSION || height > MAX_PNG_DIMENSION) {
+    throw new Error(`Invalid PNG dimensions: ${width}x${height}`);
+  }
+  const bitDepth = bytes[dataStart + 8];
+  const colorType = bytes[dataStart + 9];
+  const compression = bytes[dataStart + 10];
+  const filterMethod = bytes[dataStart + 11];
+  const interlace = bytes[dataStart + 12];
+  if (bitDepth !== 8 || colorType !== 6 || compression !== 0 || filterMethod !== 0 || interlace !== 0) {
+    throw new Error(
+      `Unsupported PNG format (depth=${String(bitDepth)}, colorType=${String(colorType)}, compression=${String(compression)}, filter=${String(filterMethod)}, interlace=${String(interlace)})`,
+    );
+  }
+  return { width, height };
+}
+
 function parsePngChunks(buf: ArrayBuffer): ParsedPng {
   const bytes = new Uint8Array(buf);
   if (!hasPngSignature(bytes)) {
@@ -28,6 +58,7 @@ function parsePngChunks(buf: ArrayBuffer): ParsedPng {
   let width = 0;
   let height = 0;
   let seenIhdr = false;
+  let seenIend = false;
   let offset = PNG_SIGNATURE.length;
 
   while (offset + 12 <= bytes.length) {
@@ -40,27 +71,21 @@ function parsePngChunks(buf: ArrayBuffer): ParsedPng {
     }
 
     if (type === CHUNK_IHDR) {
-      if (length !== 13) throw new Error('Invalid PNG IHDR chunk');
-      width = view.getUint32(dataStart);
-      height = view.getUint32(dataStart + 4);
-      const bitDepth = bytes[dataStart + 8];
-      const colorType = bytes[dataStart + 9];
-      const compression = bytes[dataStart + 10];
-      const filterMethod = bytes[dataStart + 11];
-      const interlace = bytes[dataStart + 12];
-      if (bitDepth !== 8 || colorType !== 6 || compression !== 0 || filterMethod !== 0 || interlace !== 0) {
-        throw new Error(
-          `Unsupported PNG format (depth=${String(bitDepth)}, colorType=${String(colorType)}, interlace=${String(interlace)})`,
-        );
-      }
+      if (seenIhdr) throw new Error('Duplicate PNG IHDR chunk');
+      ({ width, height } = parseIhdrChunk(bytes, dataStart, length));
       seenIhdr = true;
     } else if (type === CHUNK_IDAT) {
       idatChunks.push(bytes.subarray(dataStart, dataEnd));
     } else if (type === CHUNK_IEND) {
+      seenIend = true;
       break;
     }
 
     offset = dataEnd + 4;
+  }
+
+  if (!seenIend && offset < bytes.length) {
+    throw new Error('Truncated PNG chunk');
   }
 
   if (!seenIhdr || idatChunks.length === 0) {

@@ -51,6 +51,12 @@ const defaultState: EmblemState = {
   flags: ['FlipBackgroundHorizontal', 'FlipBackgroundVertical'],
 };
 
+function isFlagParamEnabled(value: string | null): boolean {
+  if (value === null) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized !== 'false' && normalized !== '0';
+}
+
 function stateFromParams(params: URLSearchParams): EmblemState {
   const s = params.get('s');
   if (isNonEmptyString(s)) return decodeShortlink(s) ?? defaultState;
@@ -61,7 +67,7 @@ function stateFromParams(params: URLSearchParams): EmblemState {
   // type guarantees its keys are exactly the EmblemFlag union.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion
   const flags = (Object.entries(FLAG_PARAM) as [EmblemFlag, string][])
-    .filter(([, param]) => params.has(param))
+    .filter(([, param]) => isFlagParamEnabled(params.get(param)))
     .map(([flag]) => flag);
   return {
     background: { id: parseNum(params.get(P.BG)), colors: [parseNum(params.get(P.BGC))] },
