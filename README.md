@@ -137,7 +137,7 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 - Every intermediate Photon image (decoded layers, resized copy, output image) is created and freed inside `packages/emblem-renderer/src/server.ts` with `using`
 
 **8. Cache and respond**
-The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's encoded directly from that composite (or resized from the cached 128px WebP on a subsequent request) and written under its own key with the same expiry, so expired R2 entries stop being served after one TTL. The response is `Content-Type: image/webp` with `Cache-Control: public, max-age=86400` and `Vary: Host`, so Cloudflare's native Workers Cache and browsers can keep serving it for up to another day without running the Worker. Future R2 cache hits avoid the guild-data and rendering steps (steps 4–7), and Workers Cache hits skip steps 2–7 entirely.
+The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's encoded directly from that composite (or resized from the cached 128px WebP on a subsequent request) and written under its own key with the same expiry, so expired R2 entries stop being served after one TTL. The response is `Content-Type: image/webp` with `Cache-Control: public, max-age=86400`, so Cloudflare's native Workers Cache and browsers can keep serving it for up to another day without running the Worker. Future R2 cache hits avoid the guild-data and rendering steps (steps 4–7), and Workers Cache hits skip steps 2–7 entirely.
 
 ## Key Design Decisions
 

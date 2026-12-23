@@ -28,17 +28,11 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
   .use('*', async (c, next) => {
     // eslint-disable-next-line node/callback-return -- Hono's async middleware `next()` isn't a Node-style callback; code after it is expected.
     await next();
-    // Workers Cache keys do not include Host, and responses without Cache-Control default to
-    // RFC 9111 heuristic freshness (2h on 200, 3m on 404). Default unannotated responses to
-    // `no-store` and always vary on Host so emblem.gw2w2w.com and guilds.gw2w2w.com never collide.
-    const needsNoStore = !c.res.headers.has('Cache-Control');
-    const vary = c.res.headers.get('Vary') ?? '';
-    const needsVaryHost = !vary.split(',').some((token) => token.trim().toLowerCase() === 'host');
-
-    if (needsNoStore || needsVaryHost) {
+    // Workers Cache applies RFC 9111 heuristic freshness (2h on 200, 3m on 404) when Cache-Control
+    // is omitted. Default unannotated responses to `no-store` so caching is strictly opt-in.
+    if (!c.res.headers.has('Cache-Control')) {
       c.res = new Response(c.res.body, c.res);
-      if (needsNoStore) c.header('Cache-Control', 'no-store');
-      if (needsVaryHost) c.header('Vary', 'Host', { append: true });
+      c.header('Cache-Control', 'no-store');
     }
   })
   .use('*', etag())
@@ -61,23 +55,6 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
   )
   .use('*', async (c, next) => {
     c.header('X-Robots-Tag', 'noindex, nofollow');
-    return next();
-  })
-  .get('*', async (c, next) => {
-    const host = c.req.header('host');
-
-    if (host === 'guilds.gw2w2w.com') {
-      c.header('Cache-Control', DAILY_CACHE_CONTROL);
-      if (c.req.path.startsWith('/guilds/')) {
-        const url = new URL(c.req.url);
-        url.host = 'gw2w2w.com';
-        return c.redirect(url.toString(), 301);
-      }
-      const url = new URL(c.req.url);
-      url.host = 'emblem.gw2w2w.com';
-      return c.redirect(url.toString(), 302);
-    }
-
     return next();
   })
   .get('/robots.txt', (c) => {

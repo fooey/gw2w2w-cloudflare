@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { allowedCsrf, allowedOrigin } from '@repo/utils';
 
-import { checkBuildId, purgeStaticCache, warmStaticCaches } from './cron/buildWatcher';
+import { checkBuildId, warmStaticCaches } from './cron/buildWatcher';
 import { checkGw2Health } from './cron/gw2HealthCheck';
 import { GW2RateLimitError } from './lib/resources/api';
 import { days } from './lib/resources/constants';
@@ -120,9 +120,8 @@ const worker = {
     }
 
     if (event.cron === '*/15 * * * *') {
-      const didInvalidate = await checkBuildId(env);
+      const didInvalidate = await checkBuildId(env, ctx.cache);
       if (didInvalidate) {
-        ctx.waitUntil(purgeStaticCache(ctx.cache));
         ctx.waitUntil(warmStaticCaches(env));
       }
       // Ensure the MatchupPoller DO is awake. The DO schedules its own alarm loop;

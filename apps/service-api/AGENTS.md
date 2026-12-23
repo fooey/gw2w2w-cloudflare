@@ -62,7 +62,7 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 
 - Runs every 15 minutes via a Cron Trigger (`triggers` in `cloudflare.config.ts`)
 - Compares GW2 API `/v2/build` against the stored build ID in KV
-- On mismatch: deletes stale R2 keys in `STATIC_CACHE_KEYS`, updates KV, purges `Cache-Tag: gw2-static` from Workers Cache via `purgeStaticCache(ctx.cache)`, and triggers `warmStaticCaches()`
+- On mismatch: deletes stale R2 keys in `STATIC_CACHE_KEYS`, purges `Cache-Tag: gw2-static` from Workers Cache via `purgeStaticCache(ctx.cache)`, persists the new build ID to KV only if the purge succeeded (so failed purges retry on the next cron), and triggers `warmStaticCaches()`
 
 ## GW2 API Endpoints Used
 

@@ -157,8 +157,8 @@ Static GW2 game data (colors, objectives, abilities, ranks, upgrades, emblem lay
 
 1. A Cron Trigger fires every 15 minutes (`*/15 * * * *`) and calls `checkBuildId` in `src/cron/buildWatcher.ts`
 2. `checkBuildId` fetches `GET /v2/build` and compares the returned ID against `meta:build_id` in KV
-3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, updates the stored build ID, returns `true`
-4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(purgeStaticCache(ctx.cache))` (purging edge-cached responses tagged `gw2-static`) and `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
+3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, purges edge-cached responses tagged `gw2-static` via `purgeStaticCache(ctx.cache)`, persists the new build ID to KV only if the purge succeeded (so failed or rate-limited purges retry on the next 15-minute run), and returns `true`
+4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
 
 **To add a new build-invalidated resource**, edit `src/cron/buildWatcher.ts` and the route:
 
@@ -181,7 +181,7 @@ Both `service-api` and `service-emblem` enable Cloudflare's native **Workers Cac
 
 - **Opt-in by default**: Because Workers Cache applies RFC 9111 heuristic freshness (`200` → 2h, `404` → 3m) when `Cache-Control` is omitted, both Workers run a fail-safe middleware that sets `Cache-Control: no-store` on any response lacking an explicit `Cache-Control` header (and SSE streams in `MatchupPoller` explicitly return `Cache-Control: no-store`, since `no-cache` is not a bypass).
 - **Build-tag purging**: `service-api` patch-cycle routes use `cachedJson(..., { tags: [STATIC_CACHE_TAG] })` from `src/lib/http-cache.ts` (`Cache-Tag: gw2-static`), purged via `ctx.cache.purge({ tags: ['gw2-static'] })` when `buildWatcher` detects a new GW2 build ID.
-- **Host variance on `service-emblem`**: Workers Cache keys do not include `Host`. Because `service-emblem` serves WebP images on `emblem.gw2w2w.com` and redirects on `guilds.gw2w2w.com`, its top-level middleware appends `Vary: Host` so the two hostnames never collide in cache.
+- **Single-host isolation on `service-emblem`**: Workers Cache keys do not include `Host`. `service-emblem` binds only `emblem.gw2w2w.com`; legacy `guilds.gw2w2w.com` redirects are handled by Cloudflare Zone Redirect Rules so two hostnames never share a cached entrypoint.
 
 ### Server-side (R2 key format)
 

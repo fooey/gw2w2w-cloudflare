@@ -16,7 +16,7 @@ export default defineConfig({
         invocationLogs: true,
       },
     },
-    domains: ['emblem.gw2w2w.com', 'guilds.gw2w2w.com'],
+    domains: ['emblem.gw2w2w.com'],
     env: {
       GW2_API_BASE: bindings.text(GW2_API_BASE),
       // Turns off hono/logger's ANSI colours (Hono checks the binding exists, not its value). Since

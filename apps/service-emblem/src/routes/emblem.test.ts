@@ -60,7 +60,12 @@ async function requestEmblem(store: ReturnType<typeof makeStore>, size: number) 
     bytes: [...value],
     expiresAt: options.customMetadata?.expiresAt,
   }));
-  return { status: res.status, body: [...new Uint8Array(await res.arrayBuffer())], writes };
+  return {
+    status: res.status,
+    cacheControl: res.headers.get('cache-control'),
+    body: [...new Uint8Array(await res.arrayBuffer())],
+    writes,
+  };
 }
 
 describe('guild emblem route', () => {
@@ -74,7 +79,7 @@ describe('guild emblem route', () => {
     const store = makeStore({ [`emblems:${GUILD}:48`]: { bytes: new Uint8Array([7]), expiresAt: BASE_EXPIRY } });
     const result = await requestEmblem(store, 48);
 
-    expect(result).toStrictEqual({ status: 200, body: [7], writes: [] });
+    expect(result).toStrictEqual({ status: 200, cacheControl: 'public, max-age=86400', body: [7], writes: [] });
     expect(getEmblemBytesByGuildId).not.toHaveBeenCalled();
   });
 
@@ -84,6 +89,7 @@ describe('guild emblem route', () => {
 
     expect(result).toStrictEqual({
       status: 200,
+      cacheControl: 'public, max-age=86400',
       body: [48],
       writes: [{ key: `emblems:${GUILD}:48`, bytes: [48], expiresAt: BASE_EXPIRY }],
     });
@@ -95,6 +101,7 @@ describe('guild emblem route', () => {
     const result = await requestEmblem(store, 48);
     const [base, derived] = result.writes;
 
+    expect(result.cacheControl).toBe('public, max-age=86400');
     expect(result.body).toStrictEqual([48]);
     expect(getEmblemBytesByGuildId).toHaveBeenCalledTimes(1);
     expect(resizeEmblemWebp).not.toHaveBeenCalled();
@@ -132,16 +139,17 @@ describe('guild emblem route', () => {
 });
 
 describe('legacy size redirect route', () => {
-  it('URL-encodes guildId in the redirect Location header', async () => {
+  it('URL-encodes guildId in the redirect Location header and sets 24h Cache-Control', async () => {
     const res = await serviceEmblemRoute.request('/Foo%20Bar%231/64.webp');
 
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/Foo%20Bar%231?size=64');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
   });
 });
 
 describe('custom emblem route', () => {
-  it('preserves foreground secondary color slot when primary color is omitted', async () => {
+  it('preserves foreground secondary color slot when primary color is omitted and emits immutable Cache-Control', async () => {
     const res = await serviceEmblemRoute.request(
       '/custom?background_id=2&foreground_id=5&foreground_secondary_color_id=473',
       {},
@@ -149,6 +157,7 @@ describe('custom emblem route', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(getEmblemBytes).toHaveBeenCalledWith(
       expect.anything(),
       {
