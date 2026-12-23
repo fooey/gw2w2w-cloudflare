@@ -3,7 +3,7 @@ import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { getColor } from '#lib/resources/color';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { ColorSchema } from '#lib/types/Color';
@@ -25,7 +25,7 @@ export const apiColorRoute = new Hono<{ Bindings: CloudflareEnv }>()
     }),
     async (c) => {
       const colors = await getColor('all', c.env);
-      return withCacheJson(c, CACHE_TTL.patch.http, colors);
+      return cachedJson(c, CACHE_TTL.patch.http, colors, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -59,6 +59,6 @@ export const apiColorRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      return withCacheJson(c, CACHE_TTL.patch.http, color);
+      return cachedJson(c, CACHE_TTL.patch.http, color, { tags: [STATIC_CACHE_TAG] });
     },
   );

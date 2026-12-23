@@ -1,4 +1,5 @@
 import type { CloudflareEnv } from '#index';
+import { STATIC_CACHE_TAG } from '#lib/http-cache';
 import { getColor } from '#lib/resources/color';
 import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem';
 import { getGuildUpgrades } from '#lib/resources/guild/upgrades';
@@ -53,9 +54,32 @@ export async function warmStaticCaches(env: CloudflareEnv): Promise<void> {
 }
 
 /**
- * Returns true if the build ID changed and caches were invalidated.
+ * Purges edge-cached responses tagged with `STATIC_CACHE_TAG` from Cloudflare's native
+ * Workers Cache after a GW2 build ID change invalidates R2.
+ *
+ * Returns `true` when the purge succeeded (or when `cache` is unavailable, e.g. local dev),
+ * and `false` when the purge failed or rejected so callers can retry on the next cron tick.
  */
-export async function checkBuildId(env: CloudflareEnv): Promise<boolean> {
+export async function purgeStaticCache(cache?: CacheContext): Promise<boolean> {
+  if (!cache) return true;
+  try {
+    const result = await cache.purge({ tags: [STATIC_CACHE_TAG] });
+    if (result.success) {
+      console.info(`Purged Workers Cache tag: ${STATIC_CACHE_TAG}`);
+      return true;
+    }
+    console.error(`Failed to purge Workers Cache tag ${STATIC_CACHE_TAG}:`, result.errors);
+    return false;
+  } catch (error) {
+    console.error(`Failed to purge Workers Cache tag ${STATIC_CACHE_TAG}:`, error);
+    return false;
+  }
+}
+
+/**
+ * Returns true if the build ID changed and R2 caches were invalidated.
+ */
+export async function checkBuildId(env: CloudflareEnv, cache?: CacheContext): Promise<boolean> {
   // Timeout is managed by gw2Fetch itself (per-attempt, not shared across direct+proxy) — don't set signal here.
   const response = await gw2Fetch(env, GW2_BUILD_PATH, { headers: { 'User-Agent': 'gw2w2w.com' } }, 20_000);
 
@@ -77,6 +101,13 @@ export async function checkBuildId(env: CloudflareEnv): Promise<boolean> {
 
   await Promise.all(STATIC_CACHE_KEYS.map(async (key) => env.EMBLEM_ASSETS.delete(key)));
   console.info(`Invalidated ${STATIC_CACHE_KEYS.length.toString()} R2 cache keys: ${STATIC_CACHE_KEYS.join(', ')}`);
+
+  const purged = await purgeStaticCache(cache);
+  if (!purged) {
+    // Keep the previous build ID in KV so the next 15-minute cron retries the edge cache purge.
+    // Still return true so the caller re-warms the deleted R2 keys.
+    return true;
+  }
 
   await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(BUILD_ID_KV_KEY, buildId);
   return true;

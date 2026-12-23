@@ -23,7 +23,7 @@ interface FakeEnv {
     get: ReturnType<typeof vi.fn<(key: string) => Promise<string | null>>>;
   };
   WVW_DB: {
-    prepare: ReturnType<typeof vi.fn>;
+    prepare: ReturnType<typeof vi.fn<() => unknown>>;
   };
 }
 
@@ -118,6 +118,40 @@ describe('MatchupPoller status endpoint alarm fields', () => {
 
     expect(res.status).toBe(200);
     expect(body.alarmIsStale).toBe(true);
+  });
+});
+
+describe('MatchupPoller subscribe endpoint', () => {
+  it('returns SSE stream with Cache-Control: no-store', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { state, env } = createHarness(Date.now() + 60_000);
+
+    const poller = new MatchupPoller(state as never, env as never);
+    await flushConstructorWork();
+
+    env.WVW_DB.prepare.mockReturnValueOnce({
+      bind: () => ({
+        first: async () => ({ data: '{"id":"1-1"}', end_time: '2026-06-29T00:00:00Z' }),
+      }),
+    });
+
+    const controller = new AbortController();
+    const res = await poller.fetch(
+      new Request('http://localhost/subscribe?matchId=1-1', { signal: controller.signal }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/event-stream');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+
+    const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
+    const firstChunk = await reader?.read();
+
+    expect(firstChunk?.value).toContain('event: match-state');
+
+    controller.abort();
+    await reader?.cancel();
+    await Promise.all(state.waitUntil.mock.calls.map(async ([p]) => p));
   });
 });
 

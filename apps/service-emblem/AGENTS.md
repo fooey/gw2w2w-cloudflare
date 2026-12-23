@@ -22,6 +22,12 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 - Write to R2 via `waitUntil` to avoid blocking the response
 - Custom emblems (`/custom`) skip R2 caching and use immutable HTTP cache headers instead
 
+## Native Workers Cache
+
+- Top-level middleware defaults unannotated responses (e.g. `4xx`/`5xx`) to `Cache-Control: no-store` so caching is strictly opt-in
+- Binds only `emblem.gw2w2w.com` (Workers Cache keys exclude `Host`; legacy `guilds.gw2w2w.com` redirects live in Cloudflare Zone Redirect Rules)
+- Guild emblems (`/:guildId`) emit `Cache-Control: public, max-age=86400`; `/custom` emits `Cache-Control: public, max-age=31536000, immutable`
+
 ## Service Binding to service-api
 
 - Uses Hono RPC (`hc`) with `SERVICE_API.fetch` as the transport — not raw `fetch()`

@@ -1,8 +1,10 @@
+import type { MiddlewareHandler } from 'hono';
 import { Scalar } from '@scalar/hono-api-reference';
 import { Hono } from 'hono';
 import { openAPIRouteHandler } from 'hono-openapi';
 
 import type { CloudflareEnv } from '#index';
+import { hours } from '#lib/resources/constants';
 
 const OPENAPI_DESCRIPTION = `
 REST API for **gw2w2w.com**.
@@ -59,6 +61,12 @@ const OPENAPI_TAGS = [
   },
 ];
 
+const cacheOpenApiResponse: MiddlewareHandler<{ Bindings: CloudflareEnv }> = async (c, next) => {
+  // eslint-disable-next-line node/callback-return -- Hono's async middleware `next()` isn't a Node-style callback; code after it is expected.
+  await next();
+  if (c.res.ok) c.header('Cache-Control', `public, max-age=${hours(1)}`);
+};
+
 /**
  * Creates OpenAPI JSON and Scalar UI routes that introspect the given app.
  * Must be mounted after all other routes are registered so the spec is complete.
@@ -68,6 +76,7 @@ export function createOpenAPIRoutes(app: Hono<{ Bindings: CloudflareEnv }>) {
     new Hono<{ Bindings: CloudflareEnv }>()
       .get(
         '/doc',
+        cacheOpenApiResponse,
         openAPIRouteHandler(app, {
           documentation: {
             info: {
@@ -84,6 +93,6 @@ export function createOpenAPIRoutes(app: Hono<{ Bindings: CloudflareEnv }>) {
         }),
       )
       // eslint-disable-next-line new-cap -- Scalar is a PascalCase factory function per @scalar/hono-api-reference's API, not a constructor.
-      .get('/scalar', Scalar({ url: '/doc' }))
+      .get('/scalar', cacheOpenApiResponse, Scalar({ url: '/doc' }))
   );
 }

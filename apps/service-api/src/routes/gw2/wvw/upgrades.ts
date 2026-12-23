@@ -3,7 +3,7 @@ import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { WvWUpgradeSchema, getWvWUpgrade } from '#lib/resources/wvw/upgrades';
 
@@ -24,7 +24,7 @@ export const apiWvwUpgradesRoute = new Hono<{ Bindings: CloudflareEnv }>()
     }),
     async (c) => {
       const upgrades = await getWvWUpgrade('all', c.env);
-      return withCacheJson(c, CACHE_TTL.patch.http, upgrades);
+      return cachedJson(c, CACHE_TTL.patch.http, upgrades, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -56,6 +56,6 @@ export const apiWvwUpgradesRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.patch.http, upgrade);
+      return cachedJson(c, CACHE_TTL.patch.http, upgrade, { tags: [STATIC_CACHE_TAG] });
     },
   );

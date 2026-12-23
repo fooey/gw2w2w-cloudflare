@@ -1,7 +1,7 @@
-const seconds = (s: number) => s;
-const minutes = (m: number) => m * 60;
-const hours = (h: number) => h * 60 * 60;
-const days = (d: number) => d * 60 * 60 * 24;
+export const seconds = (s: number) => s;
+export const minutes = (m: number) => m * 60;
+export const hours = (h: number) => h * 60 * 60;
+export const days = (d: number) => d * 60 * 60 * 24;
 
 export const CACHE_TTL = {
   patch: { kv: days(30), http: days(1) }, // patch-cycle data, build-invalidated

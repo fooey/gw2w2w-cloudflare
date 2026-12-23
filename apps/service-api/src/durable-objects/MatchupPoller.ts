@@ -236,7 +236,9 @@ export class MatchupPoller extends DurableObject<CloudflareEnv> {
     return new Response(readable, {
       headers: {
         'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
+        // Workers Cache treats `no-cache` as storable/revalidatable rather than a bypass —
+        // `no-store` ensures SSE streams always bypass the edge cache.
+        'Cache-Control': 'no-store',
       },
     });
   }

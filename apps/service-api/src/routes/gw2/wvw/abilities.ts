@@ -3,7 +3,7 @@ import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { WvWAbilitySchema, getWvWAbility } from '#lib/resources/wvw/abilities';
 
@@ -24,7 +24,7 @@ export const apiWvwAbilitiesRoute = new Hono<{ Bindings: CloudflareEnv }>()
     }),
     async (c) => {
       const abilities = await getWvWAbility('all', c.env);
-      return withCacheJson(c, CACHE_TTL.patch.http, abilities);
+      return cachedJson(c, CACHE_TTL.patch.http, abilities, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -56,6 +56,6 @@ export const apiWvwAbilitiesRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.patch.http, ability);
+      return cachedJson(c, CACHE_TTL.patch.http, ability, { tags: [STATIC_CACHE_TAG] });
     },
   );

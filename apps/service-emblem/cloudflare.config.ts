@@ -7,13 +7,16 @@ export default defineConfig({
     name: 'service-emblem',
     compatibilityDate: '2026-03-10',
     entrypoint: 'src/index.ts',
+    cache: {
+      enabled: true,
+    },
     observability: {
       logs: {
         enabled: true,
         invocationLogs: true,
       },
     },
-    domains: ['emblem.gw2w2w.com', 'guilds.gw2w2w.com'],
+    domains: ['emblem.gw2w2w.com'],
     env: {
       GW2_API_BASE: bindings.text(GW2_API_BASE),
       // Turns off hono/logger's ANSI colours (Hono checks the binding exists, not its value). Since

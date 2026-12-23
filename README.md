@@ -47,11 +47,11 @@ graph TD
 
 ### Applications
 
-| App                                                      | Domain              | Description                                                                                                                                               |
-| -------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apps/gw2w2w`](./apps/gw2w2w/README.md)                 | `gw2w2w.com`        | React Router v8 + Vite frontend, running directly on Cloudflare Workers (no Node.js required)                                                             |
-| [`apps/service-emblem`](./apps/service-emblem/README.md) | `emblem.gw2w2w.com` | Hono Worker — renders guild emblems as WebP, caches in R2 (port `8787` locally)                                                                           |
-| [`apps/service-api`](./apps/service-api/README.md)       | `api.gw2w2w.com`    | Hono Worker — GW2 API proxy with KV + R2 tiered caching; MatchupPoller Durable Object for real-time WvW event tracking via D1 + SSE (port `8788` locally) |
+| App                                                      | Domain              | Description                                                                                                                                                          |
+| -------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apps/gw2w2w`](./apps/gw2w2w/README.md)                 | `gw2w2w.com`        | React Router v8 + Vite frontend, running directly on Cloudflare Workers (no Node.js required)                                                                        |
+| [`apps/service-emblem`](./apps/service-emblem/README.md) | `emblem.gw2w2w.com` | Hono Worker — renders guild emblems as WebP, caches in R2 (port `8787` locally)                                                                                      |
+| [`apps/service-api`](./apps/service-api/README.md)       | `api.gw2w2w.com`    | Hono Worker — GW2 API proxy with Workers Cache, KV, and R2 caching; MatchupPoller Durable Object for real-time WvW event tracking via D1 + SSE (port `8788` locally) |
 
 ### Packages
 
@@ -81,10 +81,11 @@ The rendering pipeline is split across three files in `packages/emblem-renderer`
 
 ### Caching Strategy
 
-`service-api` uses a two-tier cache to minimize GW2 API calls:
+`service-api` and `service-emblem` pair Cloudflare's edge HTTP cache with persistent backing storage to minimize GW2 API calls and Worker CPU time:
 
-1. **Cloudflare KV** — Fast, globally-replicated cache for API responses.
-2. **Cloudflare R2** — Persistent object storage for raw textures and rendered emblem images, so each unique emblem is rendered only once.
+- **Cloudflare Native Workers Cache** — Edge HTTP cache in front of `service-api` and `service-emblem` (including Service Binding calls), with built-in tiered caching and request collapsing, controlled via `Cache-Control`, `Vary`, and `Cache-Tag` headers (`ctx.cache.purge()` invalidates patch-cycle routes when a new GW2 build drops).
+- **Cloudflare KV** — Fast, globally-replicated key/value store for small lookups (guild name → ID mappings and build metadata).
+- **Cloudflare R2** — Persistent object storage for larger payloads (GW2 JSON collections, guild specs, raw PNG textures, and rendered WebP emblems so each unique emblem is rendered only once).
 
 ### Emblem Rendering Workflow
 
@@ -136,7 +137,7 @@ From the layer definitions, `service-emblem` resolves the actual grayscale textu
 - Every intermediate Photon image (decoded layers, resized copy, output image) is created and freed inside `packages/emblem-renderer/src/server.ts` with `using`
 
 **8. Cache and respond**
-The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's encoded directly from that composite (or resized from the cached 128px WebP on a subsequent request) and written under its own key with the same expiry, so expired R2 entries stop being served after one TTL. The response is `Content-Type: image/webp` with `Cache-Control: max-age=86400` (set by the Hono cache middleware), so the Workers Cache and browsers can keep serving it for up to another day. Future R2 cache hits avoid the guild-data and rendering steps (steps 4–7), and HTTP edge cache hits skip steps 2–7 entirely.
+The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-…:128` (24h TTL, ±10% jitter). If another size was requested, it's encoded directly from that composite (or resized from the cached 128px WebP on a subsequent request) and written under its own key with the same expiry, so expired R2 entries stop being served after one TTL. The response is `Content-Type: image/webp` with `Cache-Control: public, max-age=86400`, so Cloudflare's native Workers Cache and browsers can keep serving it for up to another day without running the Worker. Future R2 cache hits avoid the guild-data and rendering steps (steps 4–7), and Workers Cache hits skip steps 2–7 entirely.
 
 ## Key Design Decisions
 

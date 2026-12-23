@@ -2,7 +2,7 @@
 
 Hono Worker that renders Guild Wars 2 guild emblems as WebP images. Fetches guild and layer data from `service-api` via Service Binding, composites emblems using Photon WASM, and caches results in R2.
 
-**Production:** `emblem.gw2w2w.com` / `guilds.gw2w2w.com`
+**Production:** `emblem.gw2w2w.com` (legacy `guilds.gw2w2w.com` redirects are handled by Cloudflare Zone Redirect Rules)
 
 ## Local Development
 
@@ -46,9 +46,10 @@ Uses Hono RPC (`hc`) via the `SERVICE_API` Service Binding for typed, zero-laten
 
 ### Caching
 
+- **Native Workers Cache:** Tiered, request-collapsing edge cache in front of the Worker (unannotated errors default to `no-store`)
 - **R2 object cache:** Rendered emblems stored with `expiresAt` in custom metadata
-- **HTTP cache:** Hono `cache()` middleware with `max-age=86400` (24h) for all GET requests
-- **Custom emblems:** Served with `max-age=31536000, immutable` (1 year)
+- **Guild emblems (`/:guildId`):** Served with `Cache-Control: public, max-age=86400` (24h)
+- **Custom emblems (`/custom`):** Served with `Cache-Control: public, max-age=31536000, immutable` (1 year)
 
 ## Testing
 

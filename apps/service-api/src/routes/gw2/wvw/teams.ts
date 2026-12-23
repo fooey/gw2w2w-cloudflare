@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
 import { WvWTeamSchema } from '#definitions/wvw-teams';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { getWvwTeam } from '#lib/resources/wvw/teams';
 
@@ -35,7 +35,7 @@ export const apiWvwTeamsRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.user.http, wvwTeams);
+      return cachedJson(c, CACHE_TTL.user.http, wvwTeams);
     },
   )
   .get(
@@ -69,6 +69,6 @@ export const apiWvwTeamsRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      return withCacheJson(c, CACHE_TTL.user.http, wvwTeam);
+      return cachedJson(c, CACHE_TTL.user.http, wvwTeam);
     },
   );
