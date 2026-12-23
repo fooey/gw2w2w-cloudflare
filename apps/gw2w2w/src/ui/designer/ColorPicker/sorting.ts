@@ -100,14 +100,10 @@ function hueBand(color: OklabColor): number {
   return Math.floor(color.hue / HUE_BAND_WIDTH);
 }
 
-function compareByKey(a: SortableColor, b: SortableColor, key: SortKey): number {
+type PerceptualSortKey = Exclude<SortKey, 'id' | 'name'>;
+
+function comparePerceptual(a: SortableColor, b: SortableColor, key: PerceptualSortKey): number {
   switch (key) {
-    case 'id': {
-      return a.color.id - b.color.id;
-    }
-    case 'name': {
-      return a.color.name.localeCompare(b.color.name);
-    }
     case 'hue': {
       // Neutrals sort lowest (black -> white), followed by 16 perceptual hue bands
       // each ordered dark -> light so swatches form smooth bands instead of brightness confetti.
@@ -139,13 +135,20 @@ function compareByKey(a: SortableColor, b: SortableColor, key: SortKey): number 
 
 export function sortColors(colors: Color[], sort: SortEntry | null): Color[] {
   if (!sort) return colors;
+  const dir = sort.dir === 'asc' ? 1 : -1;
+
+  if (sort.key === 'id') {
+    return colors.toSorted((a, b) => (a.id - b.id) * dir);
+  }
+  if (sort.key === 'name') {
+    return colors.toSorted((a, b) => a.name.localeCompare(b.name) * dir);
+  }
+
+  const { key } = sort;
   const decorated: SortableColor[] = colors.map((color) => ({
     color,
     oklab: rgbToOklab(color.cloth.rgb),
   }));
-  decorated.sort((a, b) => {
-    const cmp = compareByKey(a, b, sort.key);
-    return sort.dir === 'asc' ? cmp : -cmp;
-  });
+  decorated.sort((a, b) => comparePerceptual(a, b, key) * dir);
   return decorated.map((entry) => entry.color);
 }

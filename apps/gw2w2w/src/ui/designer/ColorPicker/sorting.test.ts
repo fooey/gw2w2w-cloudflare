@@ -28,6 +28,27 @@ describe('rgbToOklab', () => {
 });
 
 describe('sortColors', () => {
+  it('sorts by id and name directly in ascending and descending order', () => {
+    const colors = [
+      makeColor(10, 'Crimson', [200, 10, 10]),
+      makeColor(2, 'Abyss', [0, 0, 0]),
+      makeColor(5, 'Cobalt', [10, 40, 200]),
+    ];
+
+    expect(sortColors(colors, { key: 'id', dir: 'asc' }).map((c) => c.id)).toStrictEqual([2, 5, 10]);
+    expect(sortColors(colors, { key: 'id', dir: 'desc' }).map((c) => c.id)).toStrictEqual([10, 5, 2]);
+    expect(sortColors(colors, { key: 'name', dir: 'asc' }).map((c) => c.name)).toStrictEqual([
+      'Abyss',
+      'Cobalt',
+      'Crimson',
+    ]);
+    expect(sortColors(colors, { key: 'name', dir: 'desc' }).map((c) => c.name)).toStrictEqual([
+      'Crimson',
+      'Cobalt',
+      'Abyss',
+    ]);
+  });
+
   it('places neutrals lowest (black to white) before chromatic hue bands in ascending Hue sort', () => {
     const colors = [
       makeColor(1, 'Bright Red', [230, 30, 30]),

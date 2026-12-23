@@ -1,8 +1,16 @@
-import { encode } from 'fast-png';
 import { describe, expect, it } from 'vitest';
 
 import type { DecodedLayer } from './pixels';
 import { decodeLayer } from './browser';
+
+// Independently encoded (Rust `image`/`png` via Photon) 2x1 8-bit RGBA PNG:
+// pixel 0 = [200, 10, 20, 0] (Canvas 2D would premultiply R=200 to 0); pixel 1 = [180, 30, 40, 110].
+const RGBA_2X1_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAFElEQVR4AQEJAPb/AMgKFAC0HihuCu8CT9Y7C28AAAAASUVORK5CYII=';
+
+// 1x1 8-bit RGB (3-channel, non-RGBA) PNG: [255, 0, 0].
+const RGB_1X1_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4XmP4z8AAAAMBAQAwOwdeAAAAAElFTkSuQmCC';
 
 function expectLayer(layer: DecodedLayer | null): DecodedLayer {
   expect(layer).not.toBeNull();
@@ -11,8 +19,17 @@ function expectLayer(layer: DecodedLayer | null): DecodedLayer {
   return layer;
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+function fromBase64(b64: string): ArrayBuffer {
+  const bytes = Uint8Array.fromBase64(b64);
   return new Uint8Array(bytes).buffer;
+}
+
+function withIhdrDimensions(png: ArrayBuffer, width: number, height: number): ArrayBuffer {
+  const copy = new Uint8Array(new Uint8Array(png));
+  const view = new DataView(copy.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return copy.buffer;
 }
 
 describe('decodeLayer', () => {
@@ -21,24 +38,20 @@ describe('decodeLayer', () => {
   });
 
   it('decodes raw RGBA bytes without premultiplying red channels on zero or partial alpha', () => {
-    // 2x1 image: pixel 0 has R=200 with A=0 (Canvas 2D would wipe R to 0); pixel 1 has R=180 with A=110.
-    const rawPixels = new Uint8Array([200, 10, 20, 0, 180, 30, 40, 110]);
-    const png = toArrayBuffer(encode({ width: 2, height: 1, data: rawPixels, depth: 8, channels: 4 }));
-    const decoded = expectLayer(decodeLayer(png));
+    const decoded = expectLayer(decodeLayer(fromBase64(RGBA_2X1_PNG_BASE64)));
 
     expect(decoded.width).toBe(2);
     expect(decoded.height).toBe(1);
-    expect([...decoded.data]).toStrictEqual([...rawPixels]);
+    expect([...decoded.data]).toStrictEqual([200, 10, 20, 0, 180, 30, 40, 110]);
     expect(decoded.u32).toHaveLength(2);
   });
 
-  it('rejects invalid PNG buffers and unsupported non-RGBA formats', () => {
+  it('rejects invalid PNG buffers, oversized dimensions, and unsupported non-RGBA formats', () => {
+    const validPng = fromBase64(RGBA_2X1_PNG_BASE64);
+
     expect(() => decodeLayer(new Uint8Array([1, 2, 3, 4]).buffer)).toThrow(/signature/iu);
-
-    const rgbPng = toArrayBuffer(
-      encode({ width: 1, height: 1, data: new Uint8Array([255, 0, 0]), depth: 8, channels: 3 }),
-    );
-
-    expect(() => decodeLayer(rgbPng)).toThrow('Unsupported PNG format (depth=8, channels=3)');
+    expect(() => decodeLayer(withIhdrDimensions(validPng, 0, 1))).toThrow('Invalid PNG dimensions: 0x1');
+    expect(() => decodeLayer(withIhdrDimensions(validPng, 1025, 1))).toThrow('Invalid PNG dimensions: 1025x1');
+    expect(() => decodeLayer(fromBase64(RGB_1X1_PNG_BASE64))).toThrow('Unsupported PNG format (depth=8, channels=3)');
   });
 });
