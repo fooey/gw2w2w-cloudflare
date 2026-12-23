@@ -22,8 +22,9 @@ Audit the current branch (and any uncommitted working-tree edits) against the ba
    - If reviewing changes authored earlier in the current conversation, delegate the diff audit to a fresh read-only `research` subagent so the review starts without prior implementation assumptions, then synthesize its verified findings into the Review Artifact.
 
 1. **Scope the Diff**
-   - Run `git status -s` and `git diff --stat origin/main...HEAD` (or the user-specified range).
-   - Run `git diff origin/main...HEAD` to inspect all committed hunks.
+   - Resolve the base ref first rather than assuming `origin/main` exists in every checkout: use the user-specified base ref if given, otherwise check `git rev-parse --verify origin/main`, falling back to `main` (or `HEAD~1` if neither branch ref exists).
+   - Run `git status -s` and `git diff --stat <base>...HEAD`.
+   - Run `git diff <base>...HEAD` to inspect all committed hunks.
    - If `git status -s` shows staged, unstaged, or untracked changes, also inspect `git diff`, `git diff --cached`, and any untracked files so pre-commit reviews cover the full change set.
 
 2. **Expand Surrounding Context**

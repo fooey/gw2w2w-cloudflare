@@ -55,13 +55,13 @@ graph TD
 
 ### Packages
 
-| Package                                                                      | Description                                                                                                                                                                                                               |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/cloudflare-resources`](./packages/cloudflare-resources/README.md) | Static Cloudflare resource IDs (D1, KV, R2) and the GW2 API base URL, shared by the three `cloudflare.config.ts` files and the dev scripts                                                                                |
-| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md)           | Shared emblem rendering logic. `server.ts` — server-side (Photon WASM, Workers-only). `browser.ts` — native PNG decoder (`DecompressionStream`). `pixels.ts` — pure platform-independent compositing loop shared by both. |
-| [`packages/utils`](./packages/utils/README.md)                               | Shared routing, validation, and string utilities                                                                                                                                                                          |
-| `packages/oxlint-config`                                                     | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                                                                    |
-| `packages/typescript-config`                                                 | Shared TypeScript configuration                                                                                                                                                                                           |
+| Package                                                                      | Description                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/cloudflare-resources`](./packages/cloudflare-resources/README.md) | Static Cloudflare resource IDs (D1, KV, R2) and the GW2 API base URL, shared by the three `cloudflare.config.ts` files and the dev scripts                                                                      |
+| [`packages/emblem-renderer`](./packages/emblem-renderer/README.md)           | Shared emblem rendering logic. `server.ts` — server-side (Photon WASM, Workers-only). `browser.ts` — pure-JS PNG decoder (`fast-png`). `pixels.ts` — pure platform-independent compositing loop shared by both. |
+| [`packages/utils`](./packages/utils/README.md)                               | Shared routing, validation, and string utilities                                                                                                                                                                |
+| `packages/oxlint-config`                                                     | Shared Oxlint configuration presets (`base`, `react-router-app`, `service`, `library`)                                                                                                                          |
+| `packages/typescript-config`                                                 | Shared TypeScript configuration                                                                                                                                                                                 |
 
 ### Rendering Engine
 
@@ -71,7 +71,7 @@ The rendering pipeline is split across three files in `packages/emblem-renderer`
 
 - **`pixels.ts`** — Pure, platform-independent compositing loop. Operates entirely on `Uint32Array` pixel buffers. Used by both server and browser. Accepts pre-decoded `DecodedLayer` objects and `RenderOptions` (`ColorRGB` + `flags`), handling horizontal/vertical flip flags via coordinate indexing and supporting isolated layer previews (e.g. bg-only or fg-only).
 - **`server.ts`** (server-only) — Wraps `pixels.ts` with [Photon](https://github.com/silvia-odwyer/photon) WASM (via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon)) for PNG decoding, premultiplied-alpha resizing, and WebP encoding. `renderEmblem()` returns a plain JS `DecodedLayer` and `encodeEmblemWebp()` encodes/resizes it as WebP, keeping all WASM `PhotonImage` lifetimes strictly internal via `using`. Used exclusively by `service-emblem`.
-- **`browser.ts`** (browser) — Decodes raw 8-bit RGBA PNGs natively using `DecompressionStream('deflate')` and PNG scanline unfiltering (no client-side WASM, and avoids HTML5 Canvas 2D premultiplication which would corrupt GW2 background red-channel masks on partial/zero-alpha pixels). Decoded layers are cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`.
+- **`browser.ts`** (browser) — Decodes raw 8-bit RGBA PNGs in pure JS via [`fast-png`](https://github.com/image-js/fast-png) (no client-side WASM, and avoids HTML5 Canvas 2D premultiplication which would corrupt GW2 background red-channel masks on partial/zero-alpha pixels). Decoded layers are cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`.
 
 **Server path** (`service-emblem`): Photon decodes PNGs → `pixels.ts` composites (and applies flips) at 128×128px → optional Photon resize → Photon encodes WebP → cached in R2.
 
@@ -191,7 +191,7 @@ Real-time WvW data requires polling `api.guildwars2.com/v2/wvw/matches?ids=all` 
 ### Backend / Workers
 
 - **[Hono](https://hono.dev/)** — HTTP framework for the two API Workers. Chosen for its tiny footprint (~14kb), zero dependencies, and first-class Cloudflare Workers support — critical when every byte counts in a Worker bundle.
-- **WASM / [Photon](https://github.com/silvia-odwyer/photon)** — Server-side image processing via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon) for PNG decoding, premultiplied-alpha resizing, and WebP encoding in the `service-emblem` Worker. The browser Emblem Designer decodes PNGs natively with `DecompressionStream('deflate')` and shares the same zero-dependency `pixels.ts` compositor — no client-side WASM required.
+- **WASM / [Photon](https://github.com/silvia-odwyer/photon)** — Server-side image processing via [`@cf-wasm/photon`](https://www.npmjs.com/package/@cf-wasm/photon) for PNG decoding, premultiplied-alpha resizing, and WebP encoding in the `service-emblem` Worker. The browser Emblem Designer decodes PNGs in pure JS with [`fast-png`](https://github.com/image-js/fast-png) and shares the same zero-dependency `pixels.ts` compositor — no client-side WASM required.
 
 ### Shared / Utilities
 

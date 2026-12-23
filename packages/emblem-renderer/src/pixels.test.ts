@@ -208,6 +208,7 @@ describe('renderEmblemPixels', () => {
   it('throws when a layer has zero or non-integer dimensions', () => {
     const emptyData = new Uint8Array(0);
     const zeroLayer: DecodedLayer = { data: emptyData, u32: new Uint32Array(0), width: 0, height: 0 };
+    const fractionalLayer: DecodedLayer = { data: emptyData, u32: new Uint32Array(0), width: 1.5, height: 2 };
 
     expect(() =>
       renderEmblemPixels(zeroLayer, null, null, {
@@ -216,6 +217,13 @@ describe('renderEmblemPixels', () => {
         fg2RGB: [0, 0, 0],
       }),
     ).toThrow('Invalid layer dimensions: 0x0');
+    expect(() =>
+      renderEmblemPixels(fractionalLayer, null, null, {
+        bgRGB: [0, 0, 0],
+        fg1RGB: [0, 0, 0],
+        fg2RGB: [0, 0, 0],
+      }),
+    ).toThrow('Invalid layer dimensions: 1.5x2');
   });
 
   it('applies background and foreground flip flags via coordinate indexing', () => {

@@ -2,14 +2,14 @@
 
 Platform-independent Guild Wars 2 emblem compositing engine. Takes raw layer textures and color specs, produces a composited emblem image.
 
-Used by both `service-emblem` (server-side WASM) and `gw2w2w` (browser native PNG decode + `<canvas>`).
+Used by both `service-emblem` (server-side WASM) and `gw2w2w` (browser pure-JS PNG decode + `<canvas>`).
 
 ## Exports
 
 | Export      | Description                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
 | `./server`  | `renderEmblem`, `renderEmblemLayers`, `encodeEmblemWebp`, `resizeEmblemWebp`, `RenderableEmblem` (WASM) |
-| `./browser` | `decodeLayer` — native `DecompressionStream('deflate')` 8-bit RGBA PNG decoder (zero WASM)              |
+| `./browser` | `decodeLayer` — pure-JS `fast-png` 8-bit RGBA PNG decoder (zero WASM)                                   |
 | `./pixels`  | `renderEmblemPixels`, `getFlipsFromFlags`, `DEFAULT_COLOR_RGB` — pure pixel math, zero platform deps    |
 | `./sizes`   | `EMBLEM_SIZES`, `DEFAULT_EMBLEM_SIZE` (128), `EmblemSize` type                                          |
 

@@ -20,7 +20,7 @@ Rules specific to `apps/gw2w2w`. The root [AGENTS.md](../../AGENTS.md) covers mo
 
 ## Emblem Designer & Texture Cache
 
-- The designer decodes 8-bit RGBA PNGs natively via `@repo/emblem-renderer/browser` (`DecompressionStream('deflate')` + PNG scanline unfiltering) — do **not** replace it with 2D `<canvas>` / `createImageBitmap`, because HTML5 Canvas 2D stores premultiplied alpha and corrupts GW2 background red-channel masks on zero/partial-alpha pixels
+- The designer decodes 8-bit RGBA PNGs in pure JS via `@repo/emblem-renderer/browser` (`fast-png`) — do **not** replace it with 2D `<canvas>` / `createImageBitmap`, because HTML5 Canvas 2D stores premultiplied alpha and corrupts GW2 background red-channel masks on zero/partial-alpha pixels
 - `TextureCacheManager` gates initial texture downloads into the browser Cache API, and `fetchDecodedLayer` caches decoded `DecodedLayer` promises in memory by URL; do not fetch textures outside its cache
 
 ## Service Bindings

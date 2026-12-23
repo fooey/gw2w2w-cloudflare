@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@cf-wasm/photon": "^0.3.6",
-    "@repo/service-api": "workspace:*"
+    "@repo/service-api": "workspace:*",
+    "fast-png": "^8.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",

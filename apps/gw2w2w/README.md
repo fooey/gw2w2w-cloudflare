@@ -125,7 +125,7 @@ Static assets are served from the Vite client build (`.cloudflare/output/v1/work
 - **TanStack Query** for client-side data fetching
 - **Zustand** for client-side state (user preferences, clock)
 - **Recharts** for WvW activity charts
-- **Native `DecompressionStream` (`@repo/emblem-renderer/browser` + `pixels`)** for zero-WASM client-side emblem compositing
+- **`fast-png` (`@repo/emblem-renderer/browser` + `pixels`)** for zero-WASM client-side emblem compositing
 
 ### SSE Integration
 

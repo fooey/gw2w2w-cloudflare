@@ -135,7 +135,7 @@ The compositing pipeline is split by platform:
 
 - **`packages/emblem-renderer/src/pixels.ts`** — Platform-independent. Takes pre-decoded `DecodedLayer` objects (`Uint32Array` pixel buffers) and `RenderOptions` (`ColorRGB` + `flags`). Single-pass premultiplied-float Porter-Duff "over" compositing loop with coordinate-based flip handling. Supports isolated layer rendering (bg-only, fg-only, etc.).
 - **`packages/emblem-renderer/src/server.ts`** — Server only (`@repo/emblem-renderer/server`). Uses `@cf-wasm/photon` WASM to decode PNGs, calls `pixels.ts` to composite into a plain JS `DecodedLayer`, and encodes/resizes to WebP (keeping all `PhotonImage` lifetimes internal via `using`).
-- **`packages/emblem-renderer/src/browser.ts`** — Browser (`@repo/emblem-renderer/browser`). Decodes 8-bit RGBA PNGs natively via `DecompressionStream('deflate')` + PNG scanline unfiltering (preserving un-premultiplied red masks on partial/zero-alpha background pixels; cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`), returning a `DecodedLayer` for `pixels.ts`.
+- **`packages/emblem-renderer/src/browser.ts`** — Browser (`@repo/emblem-renderer/browser`). Decodes 8-bit RGBA PNGs in pure JS via `fast-png` (preserving un-premultiplied red masks on partial/zero-alpha background pixels; cached in memory by URL in `apps/gw2w2w/src/ui/designer/TextureCacheManager/textureCache.ts`), returning a `DecodedLayer` for `pixels.ts`.
 
 **Layer indices** (from the GW2 API emblem layer arrays):
 

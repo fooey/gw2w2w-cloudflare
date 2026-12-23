@@ -52,6 +52,14 @@ function resizePremultipliedPixels(pixels: Uint8Array, width: number, height: nu
  * All temporary WASM images are created and freed here; `layer.data` is not mutated.
  */
 export function encodeEmblemWebp(layer: Readonly<DecodedLayer>, size: EmblemSize): Uint8Array {
+  if (!Number.isInteger(layer.width) || !Number.isInteger(layer.height) || layer.width <= 0 || layer.height <= 0) {
+    throw new Error(`Invalid layer dimensions: ${layer.width}x${layer.height}`);
+  }
+  const expectedBytes = layer.width * layer.height * 4;
+  if (layer.data.length !== expectedBytes) {
+    throw new Error(`Invalid layer buffer length: expected ${expectedBytes}, got ${layer.data.length}`);
+  }
+
   if (layer.width === size && layer.height === size) {
     using image = new PhotonImage(layer.data, layer.width, layer.height);
     return image.get_bytes_webp();

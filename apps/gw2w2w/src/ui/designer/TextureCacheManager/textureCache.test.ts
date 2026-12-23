@@ -29,7 +29,7 @@ function stubBrowserCaches(entries: ReadonlyMap<string, ArrayBuffer> = new Map()
     setItem: vi.fn<() => void>(),
     removeItem: vi.fn<() => void>(),
   });
-  return { match, open, del };
+  return { match, put, open, del };
 }
 
 describe('fetchDecodedLayer', () => {
@@ -52,7 +52,7 @@ describe('fetchDecodedLayer', () => {
     const { match, open } = stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
     const layerA = makeDecodedLayer(10);
     const layerB = makeDecodedLayer(20);
-    vi.mocked(decodeLayer).mockResolvedValueOnce(layerA).mockResolvedValueOnce(layerB);
+    vi.mocked(decodeLayer).mockReturnValueOnce(layerA).mockReturnValueOnce(layerB);
 
     const [first, second] = await Promise.all([fetchDecodedLayer(url), fetchDecodedLayer(url)]);
     const third = await fetchDecodedLayer(url);
@@ -76,7 +76,11 @@ describe('fetchDecodedLayer', () => {
     const proxyUrl = `/api/texture?url=${encodeURIComponent(url)}`;
     stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
     const recovered = makeDecodedLayer(99);
-    vi.mocked(decodeLayer).mockRejectedValueOnce(new Error('transient decode error')).mockResolvedValueOnce(recovered);
+    vi.mocked(decodeLayer)
+      .mockImplementationOnce(() => {
+        throw new Error('transient decode error');
+      })
+      .mockReturnValueOnce(recovered);
 
     await expect(fetchDecodedLayer(url)).rejects.toThrow('transient decode error');
     await expect(fetchDecodedLayer(url)).resolves.toBe(recovered);
@@ -89,35 +93,51 @@ describe('fetchDecodedLayer', () => {
     const { open } = stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
     const recovered = makeDecodedLayer(77);
     open.mockRejectedValueOnce(new Error('storage busy'));
-    vi.mocked(decodeLayer).mockResolvedValueOnce(recovered);
+    vi.mocked(decodeLayer).mockReturnValueOnce(recovered);
 
     await expect(fetchDecodedLayer(url)).rejects.toThrow('storage busy');
     await expect(fetchDecodedLayer(url)).resolves.toBe(recovered);
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('clears decoded entries populated while caches.delete is still pending', async () => {
+  it('serializes cache opens behind an in-flight clearTextureCache and skips persisting pre-clear fetches', async () => {
     const url = 'https://render.guildwars2.com/file/TEST/4.png';
-    const proxyUrl = `/api/texture?url=${encodeURIComponent(url)}`;
-    const { del } = stubBrowserCaches(new Map([[proxyUrl, new Uint8Array([1, 2, 3]).buffer]]));
+    const { put, open, del } = stubBrowserCaches();
     const layerA = makeDecodedLayer(1);
     const layerB = makeDecodedLayer(2);
-    vi.mocked(decodeLayer).mockResolvedValueOnce(layerA).mockResolvedValueOnce(layerB);
+    vi.mocked(decodeLayer).mockReturnValueOnce(layerA).mockReturnValueOnce(layerB);
+
+    // 1. Pre-clear fetch in flight when clearTextureCache runs must not write back to the deleted cache.
+    const { promise: fetchPromise, resolve: resolveFetch } = Promise.withResolvers<Response>();
+    const fetchStub = vi.fn<typeof fetch>(async () => fetchPromise);
+    vi.stubGlobal('fetch', fetchStub);
+
+    const preClearLoad = fetchDecodedLayer(url);
+    await vi.waitFor(() => {
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+    });
 
     const { promise: deletePromise, resolve: resolveDelete } = Promise.withResolvers<boolean>();
     del.mockImplementationOnce(async () => deletePromise);
 
     const clearing = clearTextureCache();
-    // Load while caches.delete is still in flight
-    const duringClear = await fetchDecodedLayer(url);
+    // 2. A load started while caches.delete is still pending must wait before re-opening the cache.
+    const postClearLoad = fetchDecodedLayer(url);
+    await Promise.resolve();
 
-    expect(duringClear).toBe(layerA);
+    expect(open).toHaveBeenCalledTimes(1);
 
+    resolveFetch(new Response(new Uint8Array([1, 2, 3])));
+
+    await expect(preClearLoad).resolves.toBe(layerA);
+    expect(put).not.toHaveBeenCalled();
+
+    fetchStub.mockResolvedValueOnce(new Response(new Uint8Array([4, 5, 6])));
     resolveDelete(true);
     await clearing;
 
-    // Next fetch must not reuse the pre-clear entry
-    await expect(fetchDecodedLayer(url)).resolves.toBe(layerB);
-    expect(decodeLayer).toHaveBeenCalledTimes(2);
+    await expect(postClearLoad).resolves.toBe(layerB);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(put).toHaveBeenCalledTimes(1);
   });
 });

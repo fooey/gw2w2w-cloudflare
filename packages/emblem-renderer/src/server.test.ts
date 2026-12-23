@@ -94,6 +94,19 @@ describe('encodeEmblemWebp', () => {
     expect(decodedSize(encoded128)).toStrictEqual([128, 128]);
   });
 
+  it('rejects invalid layer dimensions and mismatched RGBA buffer lengths', () => {
+    const empty = new Uint8Array(0);
+    const zeroLayer: DecodedLayer = { data: empty, u32: new Uint32Array(0), width: 0, height: 0 };
+    const fractionalLayer: DecodedLayer = { data: empty, u32: new Uint32Array(0), width: 1.5, height: 16 };
+    const shortDirect: DecodedLayer = { data: new Uint8Array(4), u32: new Uint32Array(1), width: 16, height: 16 };
+    const shortResize: DecodedLayer = { data: new Uint8Array(4), u32: new Uint32Array(1), width: 128, height: 128 };
+
+    expect(() => encodeEmblemWebp(zeroLayer, 16)).toThrow('Invalid layer dimensions: 0x0');
+    expect(() => encodeEmblemWebp(fractionalLayer, 16)).toThrow('Invalid layer dimensions: 1.5x16');
+    expect(() => encodeEmblemWebp(shortDirect, 16)).toThrow('Invalid layer buffer length: expected 1024, got 4');
+    expect(() => encodeEmblemWebp(shortResize, 16)).toThrow('Invalid layer buffer length: expected 65536, got 4');
+  });
+
   it("frees every WASM image it creates and does not mutate the caller's layer", () => {
     const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4);
     data.set([200, 100, 50, 128], 0);

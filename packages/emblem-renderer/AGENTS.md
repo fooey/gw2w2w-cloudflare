@@ -6,7 +6,7 @@ Rules specific to `packages/emblem-renderer`. The root [AGENTS.md](../../AGENTS.
 
 - `pixels.ts` must have **zero dependencies** — no Photon, no Cloudflare APIs, no DOM
 - It operates on raw `Uint8Array` / `Uint32Array` pixel buffers so it runs identically in Workers, browsers, and Vitest
-- Platform-specific code belongs in `server.ts` (Photon WASM decoding, resizing, WebP encoding) or `browser.ts` (`DecompressionStream` PNG decoding), not `pixels.ts`
+- Platform-specific code belongs in `server.ts` (Photon WASM decoding, resizing, WebP encoding) or `browser.ts` (`fast-png` PNG decoding), not `pixels.ts`
 
 ## Compositing Rules
 

@@ -178,16 +178,16 @@ describe('custom emblem route', () => {
       128,
     );
 
-    const uppercaseFalse = await serviceEmblemRoute.request(
-      '/custom?flags_flip_bg_horizontal=%20FALSE%20',
+    const uppercaseFalseAndTrue = await serviceEmblemRoute.request(
+      '/custom?flags_flip_bg_horizontal=%20FALSE%20&flags_flip_fg_horizontal=true',
       {},
       makeEnv(),
     );
 
-    expect(uppercaseFalse.status).toBe(200);
+    expect(uppercaseFalseAndTrue.status).toBe(200);
     expect(getEmblemBytes).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ flags: [] }),
+      expect.objectContaining({ flags: ['FlipForegroundHorizontal'] }),
       expect.anything(),
       128,
     );
