@@ -22,7 +22,7 @@ export function DemoGuildList({ guilds }: DemoGuildListProps) {
       <h2 className="mb-4 text-2xl font-bold tracking-tight text-gray-900">Examples</h2>
       <ul>
         {guilds.map((guild) => {
-          const linkTarget = guild.name ?? guild.id;
+          const linkTarget = isNonEmptyString(guild.name) ? guild.name : guild.id;
           return (
             <li key={guild.id} className="my-8">
               <GuildEmblemGrid
