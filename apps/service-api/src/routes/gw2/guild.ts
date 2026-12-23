@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { isEmpty } from '@repo/utils';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { getGuild, searchGuild } from '#lib/resources/guild';
 import { getGuildUpgrades, GuildUpgradeSchema } from '#lib/resources/guild/upgrades';
@@ -55,7 +55,7 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.patch.http, upgrades);
+      return cachedJson(c, CACHE_TTL.patch.http, upgrades, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -111,7 +111,7 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
       // Set canonical location header to the direct guild endpoint
       c.header('Content-Location', `/guilds/${guildId}`);
-      return withCacheJson(c, CACHE_TTL.user.http, guild);
+      return cachedJson(c, CACHE_TTL.user.http, guild);
     },
   )
   .get(
@@ -144,6 +144,6 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      return withCacheJson(c, CACHE_TTL.user.http, guild);
+      return cachedJson(c, CACHE_TTL.user.http, guild);
     },
   );

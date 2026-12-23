@@ -14,6 +14,9 @@ export default defineConfig({
     name: 'service-api',
     compatibilityDate: '2026-01-01',
     entrypoint: 'src/index.ts',
+    cache: {
+      enabled: true,
+    },
     // See https://developers.cloudflare.com/workers/configuration/placement/#specify-a-host-endpoint
     placement: {
       hostname: 'api.guildwars2.com',

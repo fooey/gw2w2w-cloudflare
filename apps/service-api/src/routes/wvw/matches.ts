@@ -7,10 +7,12 @@ import { z } from 'zod';
 import type { CloudflareEnv, ErrorPayload } from '#index';
 import { getDb } from '#db/index';
 import { matchState } from '#db/schema';
-import { withCachedResponse } from '#lib/cache-providers/cf-cache';
+import { cachedJson, setCacheHeaders } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { getMatchupPollerHealth } from '#lib/resources/matchupPollerHealth';
 import { findMatchByWorld, MATCH_ID_RE, WvWMatchSchema } from '#lib/resources/wvw/matches';
+
+const LIVE_CACHE_OPTIONS = { staleWhileRevalidate: CACHE_TTL.live.http, staleIfError: CACHE_TTL.live.kv } as const;
 
 /**
  * Called when D1 has no row for the requested match/world. A missing row is ambiguous on its own —
@@ -24,9 +26,7 @@ async function matchNotFoundResponse(c: Context<{ Bindings: CloudflareEnv }>) {
 
   if (pollIsStale) {
     c.header('Retry-After', '5');
-    // withCachedResponse only writes to our own cache on response.ok, but an intermediate cache
-    // downstream of this Worker isn't bound by that — be explicit so a stale "unavailable" isn't
-    // stored anywhere past the point the poller has actually recovered.
+    // Explicitly prevent any cache (edge or browser) from storing a transient poller outage.
     c.header('Cache-Control', 'no-store');
     const payload: ErrorPayload = {
       message: 'WvW match data is temporarily unavailable — the poller is catching up, try again shortly',
@@ -60,12 +60,12 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
         },
       },
     }),
-    async (c) =>
-      withCachedResponse(c, CACHE_TTL.live.http, async () => {
-        const db = getDb(c.env.WVW_DB);
-        const rows = await db.select({ data: matchState.data }).from(matchState).orderBy(asc(matchState.match_id));
-        return c.json(rows.map((r) => r.data));
-      }),
+    async (c) => {
+      const db = getDb(c.env.WVW_DB);
+      const rows = await db.select({ data: matchState.data }).from(matchState).orderBy(asc(matchState.match_id));
+      setCacheHeaders(c, CACHE_TTL.live.http, LIVE_CACHE_OPTIONS);
+      return c.json(rows.map((r) => r.data));
+    },
   )
   .get(
     '/:id',
@@ -85,19 +85,18 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
       },
     }),
     validator('param', z.object({ id: z.string().regex(MATCH_ID_RE, 'Invalid match ID format') })),
-    async (c) =>
-      withCachedResponse(c, CACHE_TTL.live.http, async () => {
-        const { id } = c.req.valid('param');
-        const db = getDb(c.env.WVW_DB);
-        const rows = await db
-          .select({ data: matchState.data })
-          .from(matchState)
-          .where(eq(matchState.match_id, id))
-          .limit(1);
-        const match = rows[0]?.data;
-        if (!match) return matchNotFoundResponse(c);
-        return c.json(match);
-      }),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const db = getDb(c.env.WVW_DB);
+      const rows = await db
+        .select({ data: matchState.data })
+        .from(matchState)
+        .where(eq(matchState.match_id, id))
+        .limit(1);
+      const match = rows[0]?.data;
+      if (!match) return matchNotFoundResponse(c);
+      return cachedJson(c, CACHE_TTL.live.http, match, LIVE_CACHE_OPTIONS);
+    },
   )
   .get(
     '/world/:worldId',
@@ -117,19 +116,18 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
       },
     }),
     validator('param', z.object({ worldId: z.coerce.number().int().positive() })),
-    async (c) =>
-      withCachedResponse(c, CACHE_TTL.live.http, async () => {
-        const { worldId } = c.req.valid('param');
-        const db = getDb(c.env.WVW_DB);
-        // worldId lives inside the JSON `data` blob, not a column — with only 9 matches total
-        // (NA tiers 1-4, EU tiers 1-5), fetching all rows and filtering in JS is simpler and
-        // cheaper than a json_each/json_extract query for a table this small.
-        const rows = await db.select({ data: matchState.data }).from(matchState);
-        const match = findMatchByWorld(
-          rows.map((r) => r.data),
-          worldId,
-        );
-        if (!match) return matchNotFoundResponse(c);
-        return c.json(match);
-      }),
+    async (c) => {
+      const { worldId } = c.req.valid('param');
+      const db = getDb(c.env.WVW_DB);
+      // worldId lives inside the JSON `data` blob, not a column — with only 9 matches total
+      // (NA tiers 1-4, EU tiers 1-5), fetching all rows and filtering in JS is simpler and
+      // cheaper than a json_each/json_extract query for a table this small.
+      const rows = await db.select({ data: matchState.data }).from(matchState);
+      const match = findMatchByWorld(
+        rows.map((r) => r.data),
+        worldId,
+      );
+      if (!match) return matchNotFoundResponse(c);
+      return cachedJson(c, CACHE_TTL.live.http, match, LIVE_CACHE_OPTIONS);
+    },
   );

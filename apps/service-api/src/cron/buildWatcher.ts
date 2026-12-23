@@ -1,4 +1,5 @@
 import type { CloudflareEnv } from '#index';
+import { STATIC_CACHE_TAG } from '#lib/http-cache';
 import { getColor } from '#lib/resources/color';
 import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem';
 import { getGuildUpgrades } from '#lib/resources/guild/upgrades';
@@ -50,6 +51,20 @@ const WARM_CACHE_FNS: ((env: CloudflareEnv) => Promise<unknown>)[] = [
 export async function warmStaticCaches(env: CloudflareEnv): Promise<void> {
   await Promise.allSettled(WARM_CACHE_FNS.map(async (fn) => fn(env)));
   console.info(`Warmed ${WARM_CACHE_FNS.length.toString()} static caches`);
+}
+
+/**
+ * Purges edge-cached responses tagged with `STATIC_CACHE_TAG` from Cloudflare's native
+ * Workers Cache after a GW2 build ID change invalidates R2.
+ */
+export async function purgeStaticCache(cache?: CacheContext): Promise<void> {
+  if (!cache) return;
+  const result = await cache.purge({ tags: [STATIC_CACHE_TAG] });
+  if (result.success) {
+    console.info(`Purged Workers Cache tag: ${STATIC_CACHE_TAG}`);
+  } else {
+    console.error(`Failed to purge Workers Cache tag ${STATIC_CACHE_TAG}:`, result.errors);
+  }
 }
 
 /**

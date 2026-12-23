@@ -158,13 +158,14 @@ Static GW2 game data (colors, objectives, abilities, ranks, upgrades, emblem lay
 1. A Cron Trigger fires every 15 minutes (`*/15 * * * *`) and calls `checkBuildId` in `src/cron/buildWatcher.ts`
 2. `checkBuildId` fetches `GET /v2/build` and compares the returned ID against `meta:build_id` in KV
 3. If the ID changed: deletes all R2 keys in `STATIC_CACHE_KEYS`, updates the stored build ID, returns `true`
-4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
+4. The `scheduled` handler in `src/index.ts` calls `ctx.waitUntil(purgeStaticCache(ctx.cache))` (purging edge-cached responses tagged `gw2-static`) and `ctx.waitUntil(warmStaticCaches(env))` when `true` is returned — re-fetching all collections fire-and-forget so no user ever sees a cold miss
 
-**To add a new build-invalidated resource**, edit `src/cron/buildWatcher.ts` only:
+**To add a new build-invalidated resource**, edit `src/cron/buildWatcher.ts` and the route:
 
 - Add the R2 key string to `STATIC_CACHE_KEYS`
 - Add the corresponding `(env) => getMyResource('all', env)` entry to `WARM_CACHE_FNS`
 - Use `CACHE_TTL.patch` as the TTL in the resource's `withFilteredObjectCache` call
+- Return the route response with `cachedJson(c, CACHE_TTL.patch.http, data, { tags: [STATIC_CACHE_TAG] })` so `purgeStaticCache` invalidates its edge cache entries on patch day
 
 **To test locally:**
 
@@ -174,11 +175,13 @@ curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 
 (`cf dev` exposes this endpoint by default; `pnpm dev:seed` uses it to bootstrap MatchupPoller.)
 
-### Cache Namespace Versioning
+### Native Workers Cache (`service-api`, `service-emblem`)
 
-`withCache` in `apps/service-api/src/lib/cache-providers/cf-cache.ts` uses a **named Workers Cache** (`caches.open('service-api-v2')`). Named caches **cannot** be purged from the dashboard, API, or CLI — only from within the Worker via `cache.delete()`.
+Both `service-api` and `service-emblem` enable Cloudflare's native **Workers Cache** in their `cloudflare.config.ts`, sitting in front of each Worker with automatic tiered caching, request collapsing, Service Binding caching, and per-version cache partitioning (so deploys never need manual cache version bumps). `gw2w2w` deliberately keeps Workers Cache **off** so static asset requests remain unbilled.
 
-**When you change the JSON response shape of any cached route**, bump the version suffix (e.g. `service-api-v2` → `service-api-v3`). This instantly invalidates all stale entries across every Cloudflare colo.
+- **Opt-in by default**: Because Workers Cache applies RFC 9111 heuristic freshness (`200` → 2h, `404` → 3m) when `Cache-Control` is omitted, both Workers run a fail-safe middleware that sets `Cache-Control: no-store` on any response lacking an explicit `Cache-Control` header (and SSE streams in `MatchupPoller` explicitly return `Cache-Control: no-store`, since `no-cache` is not a bypass).
+- **Build-tag purging**: `service-api` patch-cycle routes use `cachedJson(..., { tags: [STATIC_CACHE_TAG] })` from `src/lib/http-cache.ts` (`Cache-Tag: gw2-static`), purged via `ctx.cache.purge({ tags: ['gw2-static'] })` when `buildWatcher` detects a new GW2 build ID.
+- **Host variance on `service-emblem`**: Workers Cache keys do not include `Host`. Because `service-emblem` serves WebP images on `emblem.gw2w2w.com` and redirects on `guilds.gw2w2w.com`, its top-level middleware appends `Vary: Host` so the two hostnames never collide in cache.
 
 ### Server-side (R2 key format)
 

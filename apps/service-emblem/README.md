@@ -46,9 +46,10 @@ Uses Hono RPC (`hc`) via the `SERVICE_API` Service Binding for typed, zero-laten
 
 ### Caching
 
+- **Native Workers Cache:** Tiered, request-collapsing edge cache in front of the Worker (`Vary: Host` isolates `emblem.gw2w2w.com` renders from `guilds.gw2w2w.com` redirects; unannotated errors default to `no-store`)
 - **R2 object cache:** Rendered emblems stored with `expiresAt` in custom metadata
-- **HTTP cache:** Hono `cache()` middleware with `max-age=86400` (24h) for all GET requests
-- **Custom emblems:** Served with `max-age=31536000, immutable` (1 year)
+- **Guild emblems (`/:guildId`):** Served with `Cache-Control: public, max-age=86400` (24h)
+- **Custom emblems (`/custom`):** Served with `Cache-Control: public, max-age=31536000, immutable` (1 year)
 
 ## Testing
 

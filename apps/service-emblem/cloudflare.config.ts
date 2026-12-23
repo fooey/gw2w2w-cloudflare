@@ -7,6 +7,9 @@ export default defineConfig({
     name: 'service-emblem',
     compatibilityDate: '2026-03-10',
     entrypoint: 'src/index.ts',
+    cache: {
+      enabled: true,
+    },
     observability: {
       logs: {
         enabled: true,

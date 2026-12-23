@@ -1,6 +1,6 @@
 # service-api
 
-Hono Worker that serves as the backend for [gw2w2w.com](https://gw2w2w.com). Proxies the Guild Wars 2 API with tiered caching and provides real-time WvW event tracking via D1 + SSE.
+Hono Worker that serves as the backend for [gw2w2w.com](https://gw2w2w.com). Proxies the Guild Wars 2 API with Workers Cache, KV, and R2 caching and provides real-time WvW event tracking via D1 + SSE.
 
 **Production:** `api.gw2w2w.com`
 
@@ -75,7 +75,9 @@ Proxied GW2 API data is cached with tiered TTLs defined in `src/lib/resources/co
 | `user`      | 1 day    | 12 hours | Guilds                          |
 | `live`      | 5 min    | 20 sec   | Match scores, objective timers  |
 
-A cron job runs every 15 minutes (`buildWatcher`) to check the GW2 API build ID. When a new build is detected, it purges stale R2 keys and warms the cache.
+A cron job runs every 15 minutes (`buildWatcher`) to check the GW2 API build ID. When a new build is detected, it deletes stale R2 keys, purges the `gw2-static` tag from Cloudflare's native Workers Cache (`ctx.cache.purge()`), and warms R2.
+
+HTTP responses are cached by Cloudflare's native **Workers Cache** based on explicit `Cache-Control` headers (`cachedJson()`), with unannotated routes and SSE streams defaulting to `Cache-Control: no-store`.
 
 ### MatchupPoller Durable Object
 

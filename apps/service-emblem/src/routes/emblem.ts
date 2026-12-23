@@ -7,6 +7,7 @@ import type { EmblemSize } from '@repo/emblem-renderer/sizes';
 import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
 import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize } from '@repo/emblem-renderer/sizes';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
+import { CACHE_TTL, days } from '@repo/service-api/lib/resources/constants';
 import { validateArenaNetUuid } from '@repo/utils';
 
 import type { CloudflareEnv } from '#index';
@@ -90,7 +91,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return new Response(bytes, {
           headers: {
             'Content-Type': 'image/webp',
-            'Cache-Control': 'public, max-age=31536000, immutable',
+            'Cache-Control': `public, max-age=${CACHE_TTL.immutable.http}, immutable`,
           },
         });
       } catch (error: unknown) {
@@ -114,6 +115,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
     const size = sizeNum;
     const encodedGuildId = encodeURIComponent(guildId);
     const url = size === DEFAULT_EMBLEM_SIZE ? `/${encodedGuildId}` : `/${encodedGuildId}?size=${size}`;
+    c.header('Cache-Control', `public, max-age=${days(1)}`);
     return c.redirect(url, 301);
   })
   .get(
@@ -183,7 +185,12 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
   );
 
 function webpResponse(bytes: Uint8Array): Response {
-  return new Response(bytes, { headers: { 'Content-Type': 'image/webp' } });
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': 'image/webp',
+      'Cache-Control': `public, max-age=${days(1)}`,
+    },
+  });
 }
 
 /**

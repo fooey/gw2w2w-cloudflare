@@ -7,7 +7,7 @@ Rules specific to `apps/service-api`. The root [AGENTS.md](../../AGENTS.md) cove
 - Every route handler must have a `describeRoute()` middleware with `summary`, `tags`, and `responses`
 - Every **JSON** `200` response in `describeRoute` must include a `content` block using `resolver()` from `hono-openapi` so the OpenAPI spec and Scalar UI show the full response schema. Exceptions: SSE endpoints (`/wvw/stream`) and custom WvW endpoints that return complex paginated payloads without a Zod schema yet (`/wvw/events`, `/wvw/guilds`) — these only need a `description` until their schemas are converted.
 - Use `validator()` from `hono-openapi` for parameter/query validation — not `zValidator` from `@hono/zod-validator`
-- Prefer `withCacheJson(c, ttl, data)` over bare `c.json()` for GET endpoints to apply HTTP cache headers
+- Prefer `cachedJson(c, ttl, data, options)` (from `#lib/http-cache`) over bare `c.json()` for cacheable GET endpoints — unannotated responses default to `Cache-Control: no-store` so Cloudflare Workers Cache never applies heuristic caching accidentally
 - Route files export a Hono router instance; index files compose them with `.route()`
 
 ## Schema Conventions
@@ -41,8 +41,9 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 
 ## Caching
 
-- **Cache API responses** are immutable — always construct `new Response(cached.body, cached)` before returning so downstream middleware can mutate headers
-- **Use `waitUntil`** for cache writes: `c.executionCtx.waitUntil(cache.put(...))` to avoid blocking the response
+- **Native Workers Cache** caches GET/HEAD responses in front of the Worker (including Service Binding calls) with automatic tiered caching, request collapsing, and per-version isolation
+- **Opt-in `Cache-Control`**: Top-level middleware defaults unannotated responses to `Cache-Control: no-store` (preventing RFC 9111 2h/3m heuristic caching) and ensures `Vary: Origin` is present without mutating immutable responses; SSE streams must emit `Cache-Control: no-store` (`no-cache` is not a bypass)
+- **Patch-cycle tags**: Pass `{ tags: [STATIC_CACHE_TAG] }` to `cachedJson()` on build-invalidated routes so `buildWatcher` purges them via `ctx.cache.purge()`
 - **Request coalescing:** Module-scope `Map` objects (`kvInflight`, `objectInflight`) deduplicate concurrent fetches for the same key
 - **Stale fallback:** On upstream 429, `withObjectCache` returns stale R2 data if available rather than failing
 
@@ -61,7 +62,7 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 
 - Runs every 15 minutes via a Cron Trigger (`triggers` in `cloudflare.config.ts`)
 - Compares GW2 API `/v2/build` against the stored build ID in KV
-- On mismatch: purges stale R2 keys in `STATIC_CACHE_KEYS`, updates KV, triggers `warmStaticCaches()`
+- On mismatch: deletes stale R2 keys in `STATIC_CACHE_KEYS`, updates KV, purges `Cache-Tag: gw2-static` from Workers Cache via `purgeStaticCache(ctx.cache)`, and triggers `warmStaticCaches()`
 
 ## GW2 API Endpoints Used
 

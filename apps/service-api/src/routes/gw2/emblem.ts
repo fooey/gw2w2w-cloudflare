@@ -3,7 +3,7 @@ import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { getEmblemBackground, getEmblemForeground } from '#lib/resources/emblem';
 import { EmblemSchema } from '#lib/types/Emblem';
@@ -38,7 +38,7 @@ export const apiEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.patch.http, result);
+      return cachedJson(c, CACHE_TTL.patch.http, result, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -67,7 +67,7 @@ export const apiEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.patch.http, result);
+      return cachedJson(c, CACHE_TTL.patch.http, result, { tags: [STATIC_CACHE_TAG] });
     },
   )
   .get(
@@ -109,6 +109,6 @@ export const apiEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      return withCacheJson(c, CACHE_TTL.patch.http, emblem);
+      return cachedJson(c, CACHE_TTL.patch.http, emblem, { tags: [STATIC_CACHE_TAG] });
     },
   );

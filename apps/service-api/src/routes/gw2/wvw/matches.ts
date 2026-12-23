@@ -3,9 +3,11 @@ import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
-import { withCacheJson } from '#lib/cache-providers/cf-cache';
+import { cachedJson } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
 import { WvWMatchSchema, getWvWMatchByWorld, getWvWMatches } from '#lib/resources/wvw/matches';
+
+const LIVE_CACHE_OPTIONS = { staleWhileRevalidate: CACHE_TTL.live.http, staleIfError: CACHE_TTL.live.kv } as const;
 
 const TEAM_COLORS = ['red', 'blue', 'green'] as const;
 
@@ -40,7 +42,7 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
     }),
     async (c) => {
       const matches = await getWvWMatches('all', c.env);
-      return withCacheJson(c, CACHE_TTL.live.http, matches);
+      return cachedJson(c, CACHE_TTL.live.http, matches, LIVE_CACHE_OPTIONS);
     },
   )
   .get(
@@ -71,7 +73,7 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
           victoryPoints: match.victory_points[color],
         })),
       );
-      return withCacheJson(c, CACHE_TTL.live.http, teamStats);
+      return cachedJson(c, CACHE_TTL.live.http, teamStats, LIVE_CACHE_OPTIONS);
     },
   )
   .get(
@@ -104,7 +106,7 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.live.http, match);
+      return cachedJson(c, CACHE_TTL.live.http, match, LIVE_CACHE_OPTIONS);
     },
   )
   .get(
@@ -136,6 +138,6 @@ export const apiWvwMatchesRoute = new Hono<{ Bindings: CloudflareEnv }>()
         };
         return c.json(payload, 404);
       }
-      return withCacheJson(c, CACHE_TTL.live.http, match);
+      return cachedJson(c, CACHE_TTL.live.http, match, LIVE_CACHE_OPTIONS);
     },
   );

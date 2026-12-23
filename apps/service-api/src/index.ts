@@ -8,9 +8,10 @@ import { z } from 'zod';
 
 import { allowedCsrf, allowedOrigin } from '@repo/utils';
 
-import { checkBuildId, warmStaticCaches } from './cron/buildWatcher';
+import { checkBuildId, purgeStaticCache, warmStaticCaches } from './cron/buildWatcher';
 import { checkGw2Health } from './cron/gw2HealthCheck';
 import { GW2RateLimitError } from './lib/resources/api';
+import { days } from './lib/resources/constants';
 import { apiGw2Route } from './routes/gw2';
 import { createOpenAPIRoutes } from './routes/openapi';
 import { apiWvwRoute } from './routes/wvw';
@@ -45,7 +46,18 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
   .use('*', async (c, next) => {
     // eslint-disable-next-line node/callback-return -- Hono's async middleware `next()` isn't a Node-style callback; code after it is expected.
     await next();
-    c.header('Vary', 'Origin', { append: true });
+    // Workers Cache applies RFC 9111 heuristic freshness (2h on 200, 3m on 404) when Cache-Control
+    // is omitted. Default unannotated responses to `no-store` so caching is strictly opt-in, and
+    // clone when mutating headers so immutable responses (e.g. DO stub.fetch) stay safe.
+    const needsNoStore = !c.res.headers.has('Cache-Control');
+    const vary = c.res.headers.get('Vary') ?? '';
+    const needsVaryOrigin = !vary.split(',').some((token) => token.trim().toLowerCase() === 'origin');
+
+    if (needsNoStore || needsVaryOrigin) {
+      c.res = new Response(c.res.body, c.res);
+      if (needsNoStore) c.header('Cache-Control', 'no-store');
+      if (needsVaryOrigin) c.header('Vary', 'Origin', { append: true });
+    }
   })
   .use('*', secureHeaders())
   .use('*', cors({ origin: (origin, c) => allowedOrigin(origin, c.req.header('host')) }))
@@ -54,7 +66,10 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
     c.header('X-Robots-Tag', 'noindex, nofollow');
     return next();
   })
-  .get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'))
+  .get('/robots.txt', (c) => {
+    c.header('Cache-Control', `public, max-age=${days(1)}`);
+    return c.text('User-agent: *\nDisallow: /\n');
+  })
   .get('/favicon.ico', (c) => c.newResponse(null, 404))
   .route('/gw2', apiGw2Route)
   .route('/wvw', apiWvwRoute)
@@ -69,6 +84,7 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
   })
   // eslint-disable-next-line promise/prefer-await-to-callbacks -- Hono's .onError() is a synchronous handler-registration API, not callback-style async code.
   .onError((err, c) => {
+    c.header('Cache-Control', 'no-store');
     if (err instanceof GW2RateLimitError) {
       const retryAfter = Math.ceil(err.retryAfterMs / 1000);
       c.header('Retry-After', String(retryAfter));
@@ -106,6 +122,7 @@ const worker = {
     if (event.cron === '*/15 * * * *') {
       const didInvalidate = await checkBuildId(env);
       if (didInvalidate) {
+        ctx.waitUntil(purgeStaticCache(ctx.cache));
         ctx.waitUntil(warmStaticCaches(env));
       }
       // Ensure the MatchupPoller DO is awake. The DO schedules its own alarm loop;
