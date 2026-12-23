@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./browser": "./src/browser.ts",
     "./pixels": "./src/pixels.ts",
     "./sizes": "./src/sizes.ts"
   },
@@ -17,7 +18,8 @@
   },
   "dependencies": {
     "@cf-wasm/photon": "^0.3.6",
-    "@repo/service-api": "workspace:*"
+    "@repo/service-api": "workspace:*",
+    "fast-png": "^8.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
@@ -26,6 +28,5 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
-  },
-  "entry": "src/index.ts"
+  }
 }

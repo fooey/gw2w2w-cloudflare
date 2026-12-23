@@ -1,4 +1,6 @@
 import {
+  ArrowsRightLeftIcon,
+  ArrowsUpDownIcon,
   ArrowUturnLeftIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -12,7 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Color, Emblem } from '@repo/service-api/types';
 import { isPresent } from '@repo/utils';
 
-import type { EmblemState } from '#ui/designer/types';
+import type { EmblemFlag, EmblemState } from '#ui/designer/types';
 import { EmblemPreview } from '#ui/designer/EmblemPreview';
 import { getCryptoRandomUint32, getRandomIndex } from '#ui/designer/random';
 
@@ -23,6 +25,8 @@ interface LayerPickerProps {
   onChange: (id: number | null) => void;
   colors: Color[];
   colorIds: readonly (number | null)[];
+  flags: EmblemFlag[];
+  onToggleFlag: (flag: EmblemFlag) => void;
   label?: string;
 }
 
@@ -77,12 +81,13 @@ function makeEmblemState(
   layerType: 'background' | 'foreground',
   layerId: number | null,
   colorIds: readonly (number | null)[],
+  flags: EmblemFlag[],
 ): EmblemState {
   if (layerType === 'background') {
     return {
       background: { id: layerId, colors: [colorIds[0] ?? null] as [number | null] },
       foreground: { id: null, colors: [null, null] },
-      flags: [],
+      flags,
     };
   }
   return {
@@ -91,7 +96,7 @@ function makeEmblemState(
       id: layerId,
       colors: [colorIds[0] ?? null, colorIds[1] ?? null] as [number | null, number | null],
     },
-    flags: [],
+    flags,
   };
 }
 
@@ -102,11 +107,19 @@ export function LayerPicker({
   onChange,
   colors,
   colorIds,
+  flags,
+  onToggleFlag,
   label = 'Layer',
 }: LayerPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const flipHFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundHorizontal' : 'FlipForegroundHorizontal';
+  const flipVFlag: EmblemFlag = layerType === 'background' ? 'FlipBackgroundVertical' : 'FlipForegroundVertical';
+  const isFlipH = flags.includes(flipHFlag);
+  const isFlipV = flags.includes(flipVFlag);
   const committedRef = useRef<number | null | undefined>(value);
+  const selectedRef = useRef<number | null | undefined>(value);
+  const committedFlipsRef = useRef({ h: isFlipH, v: isFlipV });
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -126,19 +139,28 @@ export function LayerPicker({
     return result.slice(0, MAX_VISIBLE);
   })();
 
-  const triggerEmblem = makeEmblemState(layerType, value, colorIds);
+  const triggerEmblem = makeEmblemState(layerType, value, colorIds, flags);
 
   const backgrounds = layerType === 'background' ? layers : ([] as Emblem[]);
   const foregrounds = layerType === 'foreground' ? layers : ([] as Emblem[]);
 
+  function revertFlips() {
+    if (isFlipH !== committedFlipsRef.current.h) onToggleFlag(flipHFlag);
+    if (isFlipV !== committedFlipsRef.current.v) onToggleFlag(flipVFlag);
+  }
+
   function handleSelect(id: number) {
     committedRef.current = id;
+    selectedRef.current = id;
+    committedFlipsRef.current = { h: isFlipH, v: isFlipV };
     onChange(id);
     setOpen(false);
     setSearch('');
   }
 
   function revertAndClose() {
+    revertFlips();
+    selectedRef.current = committedRef.current;
     onChange(committedRef.current ?? null);
     setOpen(false);
     setSearch('');
@@ -146,13 +168,17 @@ export function LayerPicker({
 
   function applyAndClose() {
     committedRef.current = value;
+    selectedRef.current = value;
+    committedFlipsRef.current = { h: isFlipH, v: isFlipV };
     setOpen(false);
     setSearch('');
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
+    if (!open) return;
     if (e.key === 'Escape') revertAndClose();
-    if (e.key === 'Enter') applyAndClose();
+    if (e.key === 'Enter' && e.target === searchRef.current) applyAndClose();
+    if (e.target instanceof HTMLInputElement) return;
     if (e.key === 'ArrowLeft') handlePrev();
     if (e.key === 'ArrowRight') handleNext();
   }
@@ -161,17 +187,25 @@ export function LayerPicker({
     const idx = layers.findIndex((l) => l.id === value);
     const newIdx = idx <= 0 ? layers.length - 1 : idx - 1;
     const layer = layers[newIdx];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   function handleNext() {
     const idx = layers.findIndex((l) => l.id === value);
     const newIdx = idx === -1 || idx >= layers.length - 1 ? 0 : idx + 1;
     const layer = layers[newIdx];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   function handleUndo() {
+    revertFlips();
+    selectedRef.current = committedRef.current;
     onChange(committedRef.current ?? null);
   }
 
@@ -179,7 +213,10 @@ export function LayerPicker({
     const index = getRandomIndex(layers.length, getCryptoRandomUint32());
     if (index === null) return;
     const layer = layers[index];
-    if (layer) onChange(layer.id);
+    if (layer) {
+      selectedRef.current = layer.id;
+      onChange(layer.id);
+    }
   }
 
   return (
@@ -190,7 +227,11 @@ export function LayerPicker({
       <button
         type="button"
         onClick={() => {
-          committedRef.current = value;
+          if (!open) {
+            committedRef.current = value;
+            selectedRef.current = value;
+            committedFlipsRef.current = { h: isFlipH, v: isFlipV };
+          }
           setOpen((v) => !v);
         }}
         className="flex w-full items-center gap-2 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm shadow-sm hover:bg-gray-50 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
@@ -220,9 +261,6 @@ export function LayerPicker({
         className={`fixed inset-y-0 right-0 z-30 flex w-full flex-col bg-white shadow-xl transition-transform duration-200 ease-out sm:w-1/2 ${
           open ? 'translate-x-0' : 'pointer-events-none translate-x-full'
         }`}
-        onMouseLeave={() => {
-          onChange(committedRef.current ?? null);
-        }}
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3">
@@ -248,53 +286,104 @@ export function LayerPicker({
             }}
             className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
           />
-          <div className="flex gap-1">
-            <button
-              type="button"
-              title="Previous layer"
-              onClick={handlePrev}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <ChevronLeftIcon className="size-4" />
-              Prev
-            </button>
-            <button
-              type="button"
-              title="Next layer"
-              onClick={handleNext}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              Next
-              <ChevronRightIcon className="size-4" />
-            </button>
-            <button
-              type="button"
-              title="Undo — revert to opened value"
-              onClick={handleUndo}
-              className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <ArrowUturnLeftIcon className="size-4" />
-              Undo
-            </button>
-            <button
-              type="button"
-              title="Random layer"
-              onClick={handleRandom}
-              className="ml-auto flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
-            >
-              <SparklesIcon className="size-4" />
-              Random
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="isolate inline-flex rounded-md">
+              <button
+                type="button"
+                title="Previous layer"
+                onClick={handlePrev}
+                className="relative flex items-center gap-1 rounded-l-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                <ChevronLeftIcon className="size-4" />
+                Prev
+              </button>
+              <button
+                type="button"
+                title="Next layer"
+                onClick={handleNext}
+                className="relative -ml-px flex items-center gap-1 rounded-r-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:z-10 focus:outline-none"
+              >
+                Next
+                <ChevronRightIcon className="size-4" />
+              </button>
+            </span>
+            <span className="isolate inline-flex rounded-md">
+              <button
+                type="button"
+                title="Flip horizontal"
+                aria-pressed={isFlipH}
+                onClick={() => {
+                  onToggleFlag(flipHFlag);
+                }}
+                className={`relative flex items-center gap-1 rounded-l-md border px-2 py-1 text-xs focus:z-10 focus:outline-none ${
+                  isFlipH
+                    ? 'z-10 border-indigo-500 bg-indigo-50 text-indigo-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <ArrowsRightLeftIcon className="size-4" />
+                Flip H
+              </button>
+              <button
+                type="button"
+                title="Flip vertical"
+                aria-pressed={isFlipV}
+                onClick={() => {
+                  onToggleFlag(flipVFlag);
+                }}
+                className={`relative -ml-px flex items-center gap-1 rounded-r-md border px-2 py-1 text-xs focus:z-10 focus:outline-none ${
+                  isFlipV
+                    ? 'z-10 border-indigo-500 bg-indigo-50 text-indigo-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <ArrowsUpDownIcon className="size-4" />
+                Flip V
+              </button>
+            </span>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                title="Undo — revert to opened value"
+                onClick={handleUndo}
+                className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
+              >
+                <ArrowUturnLeftIcon className="size-4" />
+                Undo
+              </button>
+              <button
+                type="button"
+                title="Random layer"
+                onClick={handleRandom}
+                className="flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 focus:outline-none"
+              >
+                <SparklesIcon className="size-4" />
+                Random
+              </button>
+              <button
+                type="button"
+                onClick={applyAndClose}
+                className="flex items-center gap-1 rounded-md border border-transparent bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 focus:outline-none"
+              >
+                <CheckIcon className="size-4" />
+                Apply
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Layer grid */}
-        <div className="flex-1 overflow-y-auto p-3">
+        <div
+          className="flex-1 overflow-y-auto p-3"
+          onMouseLeave={() => {
+            onChange(selectedRef.current ?? null);
+          }}
+        >
           <div className="grid grid-cols-[repeat(auto-fill,minmax(48px,1fr))] gap-2">
             {open &&
               filtered.map((layer) => {
                 const isSelected = layer.id === value;
-                const thumbEmblem = makeEmblemState(layerType, layer.id, colorIds);
+                const thumbEmblem = makeEmblemState(layerType, layer.id, colorIds, flags);
                 return (
                   <LayerThumb
                     key={layer.id}

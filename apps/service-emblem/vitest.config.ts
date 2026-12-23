@@ -9,7 +9,7 @@ export default mergeConfig(
   defineConfig({
     resolve: {
       alias: [
-        // Stub out @cf-wasm/photon (used by emblem-renderer/index.ts) — no actual rendering in tests
+        // Stub out @cf-wasm/photon (used by emblem-renderer/server.ts) — no actual rendering in tests
         {
           find: '@cf-wasm/photon',
           replacement: path.resolve(import.meta.dirname, './src/__mocks__/cf-wasm-photon.ts'),

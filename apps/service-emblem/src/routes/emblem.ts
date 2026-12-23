@@ -2,8 +2,10 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import type { EmblemSize } from '@repo/emblem-renderer';
-import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize, resizeEmblemWebp } from '@repo/emblem-renderer';
+import type { RenderableEmblem } from '@repo/emblem-renderer/server';
+import type { EmblemSize } from '@repo/emblem-renderer/sizes';
+import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
+import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize } from '@repo/emblem-renderer/sizes';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { validateArenaNetUuid } from '@repo/utils';
 
@@ -16,7 +18,17 @@ import { emblemCacheKey, newEmblemExpiry, readCachedEmblem, writeCachedEmblem } 
 const getEnableCacheLogging = () => true;
 
 const redirectFileExtensions = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
-const replaceFileExtensionRegex = new RegExp(`(${redirectFileExtensions.join('|')})$`, 'u');
+
+function stripRedirectExtension(guildId: string): string {
+  const ext = redirectFileExtensions.find((suffix) => guildId.endsWith(suffix));
+  return ext === undefined ? guildId : guildId.slice(0, -ext.length);
+}
+
+function isFlagEnabled(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized !== 'false' && normalized !== '0';
+}
 
 const sizeQuery = z.coerce
   .number()
@@ -56,21 +68,19 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         | 'FlipForegroundHorizontal'
         | 'FlipForegroundVertical'
       )[] = [];
-      if (query.flags_flip_bg_horizontal !== undefined) flags.push('FlipBackgroundHorizontal');
-      if (query.flags_flip_bg_vertical !== undefined) flags.push('FlipBackgroundVertical');
-      if (query.flags_flip_fg_horizontal !== undefined) flags.push('FlipForegroundHorizontal');
-      if (query.flags_flip_fg_vertical !== undefined) flags.push('FlipForegroundVertical');
+      if (isFlagEnabled(query.flags_flip_bg_horizontal)) flags.push('FlipBackgroundHorizontal');
+      if (isFlagEnabled(query.flags_flip_bg_vertical)) flags.push('FlipBackgroundVertical');
+      if (isFlagEnabled(query.flags_flip_fg_horizontal)) flags.push('FlipForegroundHorizontal');
+      if (isFlagEnabled(query.flags_flip_fg_vertical)) flags.push('FlipForegroundVertical');
 
-      const emblem = {
+      const emblem: RenderableEmblem = {
         background: {
           id: query.background_id ?? 1,
-          colors: [query.background_color_id].filter((v): v is number => v !== undefined),
+          colors: [query.background_color_id],
         },
         foreground: {
           id: query.foreground_id ?? 1,
-          colors: [query.foreground_primary_color_id, query.foreground_secondary_color_id].filter(
-            (v): v is number => v !== undefined,
-          ),
+          colors: [query.foreground_primary_color_id, query.foreground_secondary_color_id],
         },
         flags,
       };
@@ -102,7 +112,8 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
     }
 
     const size = sizeNum;
-    const url = size === DEFAULT_EMBLEM_SIZE ? `/${guildId}` : `/${guildId}?size=${size}`;
+    const encodedGuildId = encodeURIComponent(guildId);
+    const url = size === DEFAULT_EMBLEM_SIZE ? `/${encodedGuildId}` : `/${encodedGuildId}?size=${size}`;
     return c.redirect(url, 301);
   })
   .get(
@@ -111,13 +122,8 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
     zValidator('query', z.object({ size: sizeQuery })),
     async (c) => {
       const cacheProviders = createCacheProviders(c.env);
-      let guildId = c.req.param('guildId');
+      let guildId = stripRedirectExtension(c.req.param('guildId'));
       const { size } = c.req.valid('query');
-
-      if (redirectFileExtensions.some((ext) => guildId.endsWith(ext))) {
-        // pop the file extension off the end of the guildId
-        guildId = guildId.replace(replaceFileExtensionRegex, '');
-      }
 
       const { objectStore } = cacheProviders;
       const apiClient = getApiClient(c);

@@ -49,10 +49,9 @@ uses `prefer-readonly-parameter-types`'s `allow` option to exempt native buffer 
 representation. Document the reasoning as a JSONC comment next to the exemption, the same way
 `packages/oxlint-config/override-style.json` documents repo-wide rule conflicts.
 
-Prefer a type-level fix over an allow-list entry when one exists: `PhotonImage`
-(`@cf-wasm/photon`) looked like it needed the same treatment, but it exposes zero public
-properties (methods only), so wrapping the parameter as `Readonly<PhotonImage>` satisfies the
-rule directly — no exemption needed.
+Prefer a type-level fix over an allow-list entry when one exists: wrapping an interface
+parameter in `Readonly<DecodedLayer>` (or using `readonly` fields directly) satisfies the rule
+without needing a package exemption.
 
 ## Current Parity Notes
 

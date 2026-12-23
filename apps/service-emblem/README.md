@@ -29,7 +29,7 @@ Worker configuration lives in `cloudflare.config.ts` (the cf CLI); dev-server se
 1. Resolve guild ID (UUID passthrough or name search via `service-api`)
 2. Check R2 cache (`EMBLEM_ASSETS`) by key `emblems:{guildId}:{size}` with TTL in `customMetadata.expiresAt`
 3. On miss: fetch guild spec + emblem layers + colors from `service-api`
-4. Composite layers using `@repo/emblem-renderer` + Photon WASM
+4. Composite and encode layers using `@repo/emblem-renderer/server` (Photon WASM PNG decode/resize/WebP encode + `pixels.ts` compositor)
 5. Write rendered WebP to R2 via `waitUntil` (non-blocking), return to client immediately
 
 ### Bindings
@@ -57,4 +57,4 @@ pnpm test         # run once
 pnpm test:watch   # watch mode
 ```
 
-Smoke tests cover `/robots.txt` and `/favicon.ico`. Photon WASM is stubbed via `__mocks__/cf-wasm-photon.ts`.
+Tests cover `/robots.txt` and `/favicon.ico` smoke checks, `lib/api` error/fallback handling, `lib/emblem-cache` R2 expiry logic, and `routes/emblem` caching, `/custom`, and redirect behavior. Photon WASM is stubbed via `__mocks__/cf-wasm-photon.ts`.

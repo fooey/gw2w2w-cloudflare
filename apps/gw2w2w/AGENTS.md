@@ -18,11 +18,10 @@ Rules specific to `apps/gw2w2w`. The root [AGENTS.md](../../AGENTS.md) covers mo
 - Keep route files thin: fetch data, import components, compose layout — no complex markup or styling
 - Server-only work belongs in the loader, not the component: a loader runs once per request and its data feeds both `meta` and the component
 
-## Photon WASM
+## Emblem Designer & Texture Cache
 
-- `@silvia-odwyer/photon` is a WASM image compositing library used in the emblem designer
-- It must be lazy-loaded on the client only — do not import at module scope in server components
-- The `TextureCacheManager` gates texture downloads; do not fetch textures outside its cache
+- The designer decodes 8-bit RGBA PNGs in pure JS via `@repo/emblem-renderer/browser` (`fast-png`) — do **not** replace it with 2D `<canvas>` / `createImageBitmap`, because HTML5 Canvas 2D stores premultiplied alpha and corrupts GW2 background red-channel masks on zero/partial-alpha pixels
+- `TextureCacheManager` gates initial texture downloads into the browser Cache API, and `fetchDecodedLayer` caches decoded `DecodedLayer` promises in memory by URL; do not fetch textures outside its cache
 
 ## Service Bindings
 

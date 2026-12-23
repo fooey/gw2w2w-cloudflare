@@ -3,13 +3,32 @@ import { useEffect, useRef } from 'react';
 
 import type { ColorRGB } from '@repo/emblem-renderer/pixels';
 import type { Color, Emblem } from '@repo/service-api/types';
-import { getFlipsFromFlags, IMAGE_DIMENSION, renderEmblemPixels } from '@repo/emblem-renderer/pixels';
+import { DEFAULT_COLOR_RGB, IMAGE_DIMENSION, renderEmblemPixels } from '@repo/emblem-renderer/pixels';
 import { isPresent } from '@repo/utils';
 
 import type { EmblemState } from '#ui/designer/types';
-import { fetchTexture } from '#ui/designer/TextureCacheManager/textureCache';
+import { fetchDecodedLayer } from '#ui/designer/TextureCacheManager/textureCache';
 
-import { decodeLayer } from './decodeLayer';
+const colorMapCache = new WeakMap<readonly Color[], ReadonlyMap<number, ColorRGB>>();
+const emblemMapCache = new WeakMap<readonly Emblem[], ReadonlyMap<number, Emblem>>();
+
+function getColorMap(colors: readonly Color[]): ReadonlyMap<number, ColorRGB> {
+  let map = colorMapCache.get(colors);
+  if (!map) {
+    map = new Map<number, ColorRGB>(colors.map((c) => [c.id, c.cloth.rgb]));
+    colorMapCache.set(colors, map);
+  }
+  return map;
+}
+
+function getEmblemMap(emblems: readonly Emblem[]): ReadonlyMap<number, Emblem> {
+  let map = emblemMapCache.get(emblems);
+  if (!map) {
+    map = new Map<number, Emblem>(emblems.map((e) => [e.id, e]));
+    emblemMapCache.set(emblems, map);
+  }
+  return map;
+}
 
 interface EmblemPreviewProps {
   emblem: EmblemState;
@@ -31,13 +50,13 @@ export function EmblemPreview({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderIdRef = useRef(0);
 
-  const bgDef = backgrounds.find((b) => b.id === emblem.background.id);
-  const fgDef = foregrounds.find((f) => f.id === emblem.foreground.id);
+  const bgDef = isPresent(emblem.background.id) ? getEmblemMap(backgrounds).get(emblem.background.id) : undefined;
+  const fgDef = isPresent(emblem.foreground.id) ? getEmblemMap(foregrounds).get(emblem.foreground.id) : undefined;
 
   const bgColorId = emblem.background.colors[0] ?? null;
   const fg1ColorId = emblem.foreground.colors[0] ?? null;
   const fg2ColorId = emblem.foreground.colors[1] ?? null;
-  const { flipBgH, flipBgV, flipFgH, flipFgV } = getFlipsFromFlags(emblem.flags);
+  const { flags } = emblem;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -47,10 +66,10 @@ export function EmblemPreview({
 
     const myId = ++renderIdRef.current;
 
-    const colorMap = new Map<number, ColorRGB>(colors.map((c) => [c.id, c.cloth.rgb]));
-    const bgRGB = colorMap.get(bgColorId ?? -1) ?? [0, 0, 0];
-    const fg1RGB = colorMap.get(fg1ColorId ?? -1) ?? [0, 0, 0];
-    const fg2RGB = colorMap.get(fg2ColorId ?? -1) ?? [0, 0, 0];
+    const colorMap = getColorMap(colors);
+    const bgRGB = colorMap.get(bgColorId ?? -1) ?? DEFAULT_COLOR_RGB;
+    const fg1RGB = colorMap.get(fg1ColorId ?? -1) ?? DEFAULT_COLOR_RGB;
+    const fg2RGB = colorMap.get(fg2ColorId ?? -1) ?? DEFAULT_COLOR_RGB;
 
     async function render() {
       try {
@@ -64,23 +83,15 @@ export function EmblemPreview({
         const fg1Url = fgDef?.layers[1] ?? null;
         const fg2Url = fgDef?.layers[2] ?? null;
 
-        const [bgBuf, fg1Buf, fg2Buf] = await Promise.all([
-          isPresent(bgUrl) ? fetchTexture(bgUrl) : Promise.resolve(null),
-          isPresent(fg1Url) ? fetchTexture(fg1Url) : Promise.resolve(null),
-          isPresent(fg2Url) ? fetchTexture(fg2Url) : Promise.resolve(null),
-        ]);
-
-        if (renderIdRef.current !== myId) return;
-
         const [bgLayer, fg1Layer, fg2Layer] = await Promise.all([
-          decodeLayer(bgBuf, flipBgH, flipBgV),
-          decodeLayer(fg1Buf, flipFgH, flipFgV),
-          decodeLayer(fg2Buf, flipFgH, flipFgV),
+          fetchDecodedLayer(bgUrl),
+          fetchDecodedLayer(fg1Url),
+          fetchDecodedLayer(fg2Url),
         ]);
 
         if (renderIdRef.current !== myId) return;
 
-        const result = renderEmblemPixels(bgLayer, fg1Layer, fg2Layer, { bgRGB, fg1RGB, fg2RGB });
+        const result = renderEmblemPixels(bgLayer, fg1Layer, fg2Layer, { bgRGB, fg1RGB, fg2RGB, flags });
 
         const ctx = canvasEl.getContext('2d');
         if (!ctx) return;
@@ -104,7 +115,7 @@ export function EmblemPreview({
     return () => {
       idRef.current++;
     };
-  }, [bgDef, fgDef, bgColorId, fg1ColorId, fg2ColorId, flipBgH, flipBgV, flipFgH, flipFgV, colors]);
+  }, [bgDef, fgDef, bgColorId, fg1ColorId, fg2ColorId, flags, colors]);
 
   const hasSelection = bgDef ?? fgDef;
 

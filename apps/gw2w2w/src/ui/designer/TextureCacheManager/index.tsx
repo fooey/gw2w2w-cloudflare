@@ -38,12 +38,17 @@ export function TextureCacheManager({ backgrounds, foregrounds, children }: Text
     setCacheState('downloading');
     setProgress({ completed: 0, total: 0 });
 
-    const { failedUrls } = await prefetchAllTextures(backgrounds, foregrounds, setProgress);
-    downloadingRef.current = false;
-
-    if (failedUrls.length === 0) {
-      setCacheState('ready');
-    } else {
+    try {
+      const { failedUrls } = await prefetchAllTextures(backgrounds, foregrounds, setProgress);
+      downloadingRef.current = false;
+      if (failedUrls.length === 0) {
+        setCacheState('ready');
+      } else {
+        clearTextureCacheMark();
+        setCacheState('needed');
+      }
+    } catch {
+      downloadingRef.current = false;
       clearTextureCacheMark();
       setCacheState('needed');
     }

@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Color, Guild } from '@repo/service-api/types';
 
-import type { ColorRGB } from './pixels';
-import { encodeEmblemWebp, renderEmblem, renderEmblemLayers, resizeEmblemWebp } from './index';
+import type { ColorRGB, DecodedLayer } from './pixels';
 import { IMAGE_DIMENSION } from './pixels';
+import { encodeEmblemWebp, renderEmblem, renderEmblemLayers, resizeEmblemWebp } from './server';
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
@@ -53,8 +53,12 @@ function makeBgMaskBuffer(topLeft: number, topRight: number, bottomLeft: number,
   return pngBufferFromPixels(data, 2, 2);
 }
 
-function makeBlankImage(): PhotonImage {
-  return new PhotonImage(new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4), IMAGE_DIMENSION, IMAGE_DIMENSION);
+function makeLayer(data: Uint8Array, width: number, height: number): DecodedLayer {
+  return { data, u32: new Uint32Array(data.buffer, data.byteOffset, data.length / 4), width, height };
+}
+
+function makeBlankLayer(): DecodedLayer {
+  return makeLayer(new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4), IMAGE_DIMENSION, IMAGE_DIMENSION);
 }
 
 function decodedSize(webp: Uint8Array): [number, number] {
@@ -64,25 +68,55 @@ function decodedSize(webp: Uint8Array): [number, number] {
 
 describe('encodeEmblemWebp', () => {
   it('encodes at IMAGE_DIMENSION without resizing', () => {
-    const webp = encodeEmblemWebp(makeBlankImage(), IMAGE_DIMENSION);
+    const webp = encodeEmblemWebp(makeBlankLayer(), IMAGE_DIMENSION);
 
     expect(decodedSize(webp)).toStrictEqual([IMAGE_DIMENSION, IMAGE_DIMENSION]);
   });
 
   it('resizes to the requested EmblemSize before encoding', () => {
-    const webp = encodeEmblemWebp(makeBlankImage(), 16);
+    const webp = encodeEmblemWebp(makeBlankLayer(), 16);
 
     expect(decodedSize(webp)).toStrictEqual([16, 16]);
   });
 
-  it("frees the images it creates and leaves the caller's image usable", () => {
-    const image = makeBlankImage();
+  it('skips resizing when the layer already matches a non-128 target size, and resizes non-128 layers to 128', () => {
+    const layer16 = makeLayer(new Uint8Array(16 * 16 * 4), 16, 16);
     const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
-    encodeEmblemWebp(image, 16);
+
+    const encoded16 = encodeEmblemWebp(layer16, 16);
+
+    expect(decodedSize(encoded16)).toStrictEqual([16, 16]);
+    // 1 PhotonImage for direct encode (no resize) + 1 in decodedSize
+    expect(dispose).toHaveBeenCalledTimes(2);
+
+    const encoded128 = encodeEmblemWebp(layer16, 128);
+
+    expect(decodedSize(encoded128)).toStrictEqual([128, 128]);
+  });
+
+  it('rejects invalid layer dimensions and mismatched RGBA buffer lengths', () => {
+    const empty = new Uint8Array(0);
+    const zeroLayer: DecodedLayer = { data: empty, u32: new Uint32Array(0), width: 0, height: 0 };
+    const fractionalLayer: DecodedLayer = { data: empty, u32: new Uint32Array(0), width: 1.5, height: 16 };
+    const shortDirect: DecodedLayer = { data: new Uint8Array(4), u32: new Uint32Array(1), width: 16, height: 16 };
+    const shortResize: DecodedLayer = { data: new Uint8Array(4), u32: new Uint32Array(1), width: 128, height: 128 };
+
+    expect(() => encodeEmblemWebp(zeroLayer, 16)).toThrow('Invalid layer dimensions: 0x0');
+    expect(() => encodeEmblemWebp(fractionalLayer, 16)).toThrow('Invalid layer dimensions: 1.5x16');
+    expect(() => encodeEmblemWebp(shortDirect, 16)).toThrow('Invalid layer buffer length: expected 1024, got 4');
+    expect(() => encodeEmblemWebp(shortResize, 16)).toThrow('Invalid layer buffer length: expected 65536, got 4');
+  });
+
+  it("frees every WASM image it creates and does not mutate the caller's layer", () => {
+    const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4);
+    data.set([200, 100, 50, 128], 0);
+    const layer = makeLayer(data, IMAGE_DIMENSION, IMAGE_DIMENSION);
+    const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
+    encodeEmblemWebp(layer, 16);
 
     // premultiplied copy, resized image, unpremultiplied output
     expect(dispose).toHaveBeenCalledTimes(3);
-    expect(image.get_width()).toBe(IMAGE_DIMENSION);
+    expect([...layer.data.subarray(0, 4)]).toStrictEqual([200, 100, 50, 128]);
   });
 
   it.each([48, 512] as const)('keeps full colour on partially transparent edge pixels at %ipx', (size) => {
@@ -91,7 +125,7 @@ describe('encodeEmblemWebp', () => {
     for (let y = 0; y < IMAGE_DIMENSION; y++) {
       for (let x = 0; x < IMAGE_DIMENSION / 2; x++) data.set([255, 0, 0, 255], (y * IMAGE_DIMENSION + x) * 4);
     }
-    const webp = encodeEmblemWebp(new PhotonImage(data, IMAGE_DIMENSION, IMAGE_DIMENSION), size);
+    const webp = encodeEmblemWebp(makeLayer(data, IMAGE_DIMENSION, IMAGE_DIMENSION), size);
     const raw = PhotonImage.new_from_byteslice(webp).get_raw_pixels();
     const edge = Array.from({ length: size }, (_, x) => x).filter((x) =>
       isPartlyTransparent(readAlpha(raw, size, x, size / 2)),
@@ -115,25 +149,40 @@ describe('resizeEmblemWebp', () => {
   it('gives the same bytes as resizing the original render', () => {
     // Varied colour and partial alpha everywhere, so any loss in the WebP round trip would show.
     const data = new Uint8Array(IMAGE_DIMENSION * IMAGE_DIMENSION * 4).map((_, i) => (i * 7) % 256);
-    const image = new PhotonImage(data, IMAGE_DIMENSION, IMAGE_DIMENSION);
-    const base = encodeEmblemWebp(image, IMAGE_DIMENSION);
+    const layer = makeLayer(data, IMAGE_DIMENSION, IMAGE_DIMENSION);
+    const base = encodeEmblemWebp(layer, IMAGE_DIMENSION);
 
-    expect(resizeEmblemWebp(base, 48)).toStrictEqual(encodeEmblemWebp(image, 48));
-    expect(resizeEmblemWebp(base, 512)).toStrictEqual(encodeEmblemWebp(image, 512));
+    expect(resizeEmblemWebp(base, 48)).toStrictEqual(encodeEmblemWebp(layer, 48));
+    expect(resizeEmblemWebp(base, 512)).toStrictEqual(encodeEmblemWebp(layer, 512));
   });
 });
 
 describe('renderEmblemLayers', () => {
-  it('falls back to a transparent IMAGE_DIMENSION canvas when no background buffer is given', () => {
+  it('falls back to a transparent IMAGE_DIMENSION canvas when all layer buffers are null', () => {
     const result = renderEmblemLayers(null, null, null, {
       bgRGB: [1, 2, 3],
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
 
-    expect(result.get_width()).toBe(IMAGE_DIMENSION);
-    expect(result.get_height()).toBe(IMAGE_DIMENSION);
-    expect(result.get_raw_pixels().every((byte) => byte === 0)).toBe(true);
+    expect(result.width).toBe(IMAGE_DIMENSION);
+    expect(result.height).toBe(IMAGE_DIMENSION);
+    expect(result.data.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('uses foreground dimensions when background buffer is null', () => {
+    const fg1Data = new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const fg1Buf = pngBufferFromPixels(fg1Data, 2, 2);
+
+    const result = renderEmblemLayers(null, fg1Buf, null, {
+      bgRGB: [0, 0, 0],
+      fg1RGB: [10, 20, 30],
+      fg2RGB: [0, 0, 0],
+    });
+
+    expect(result.width).toBe(2);
+    expect(result.height).toBe(2);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([10, 20, 30]);
   });
 
   it('decodes and composites the background layer with no flip flags', () => {
@@ -144,13 +193,12 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
-    const raw = result.get_raw_pixels();
 
-    expect(readAlpha(raw, 2, 0, 0)).toBe(10);
-    expect(readAlpha(raw, 2, 1, 0)).toBe(20);
-    expect(readAlpha(raw, 2, 0, 1)).toBe(30);
-    expect(readAlpha(raw, 2, 1, 1)).toBe(40);
-    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([0, 128, 255]);
+    expect(readAlpha(result.data, 2, 0, 0)).toBe(10);
+    expect(readAlpha(result.data, 2, 1, 0)).toBe(20);
+    expect(readAlpha(result.data, 2, 0, 1)).toBe(30);
+    expect(readAlpha(result.data, 2, 1, 1)).toBe(40);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([0, 128, 255]);
   });
 
   it('applies FlipBackgroundHorizontal before compositing', () => {
@@ -161,12 +209,11 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
-    const raw = result.get_raw_pixels();
 
-    expect(readAlpha(raw, 2, 0, 0)).toBe(20);
-    expect(readAlpha(raw, 2, 1, 0)).toBe(10);
-    expect(readAlpha(raw, 2, 0, 1)).toBe(40);
-    expect(readAlpha(raw, 2, 1, 1)).toBe(30);
+    expect(readAlpha(result.data, 2, 0, 0)).toBe(20);
+    expect(readAlpha(result.data, 2, 1, 0)).toBe(10);
+    expect(readAlpha(result.data, 2, 0, 1)).toBe(40);
+    expect(readAlpha(result.data, 2, 1, 1)).toBe(30);
   });
 
   it('applies FlipBackgroundVertical before compositing', () => {
@@ -177,12 +224,11 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
-    const raw = result.get_raw_pixels();
 
-    expect(readAlpha(raw, 2, 0, 0)).toBe(30);
-    expect(readAlpha(raw, 2, 1, 0)).toBe(40);
-    expect(readAlpha(raw, 2, 0, 1)).toBe(10);
-    expect(readAlpha(raw, 2, 1, 1)).toBe(20);
+    expect(readAlpha(result.data, 2, 0, 0)).toBe(30);
+    expect(readAlpha(result.data, 2, 1, 0)).toBe(40);
+    expect(readAlpha(result.data, 2, 0, 1)).toBe(10);
+    expect(readAlpha(result.data, 2, 1, 1)).toBe(20);
   });
 
   it('applies both background flip flags as a 180-degree rotation', () => {
@@ -193,12 +239,11 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [0, 0, 0],
       fg2RGB: [0, 0, 0],
     });
-    const raw = result.get_raw_pixels();
 
-    expect(readAlpha(raw, 2, 0, 0)).toBe(40);
-    expect(readAlpha(raw, 2, 1, 0)).toBe(30);
-    expect(readAlpha(raw, 2, 0, 1)).toBe(20);
-    expect(readAlpha(raw, 2, 1, 1)).toBe(10);
+    expect(readAlpha(result.data, 2, 0, 0)).toBe(40);
+    expect(readAlpha(result.data, 2, 1, 0)).toBe(30);
+    expect(readAlpha(result.data, 2, 0, 1)).toBe(20);
+    expect(readAlpha(result.data, 2, 1, 1)).toBe(10);
   });
 
   it('applies foreground flips before compositing over the background', () => {
@@ -215,16 +260,15 @@ describe('renderEmblemLayers', () => {
       fg1RGB: [200, 150, 100],
       fg2RGB: [0, 0, 0],
     });
-    const raw = result.get_raw_pixels();
 
     // The opaque marker should have moved from top-left to top-right.
-    expect(readPixel(raw, 2, 1, 0)).toStrictEqual([200, 150, 100]);
-    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([10, 20, 30]);
-    expect(readPixel(raw, 2, 0, 1)).toStrictEqual([10, 20, 30]);
-    expect(readPixel(raw, 2, 1, 1)).toStrictEqual([10, 20, 30]);
+    expect(readPixel(result.data, 2, 1, 0)).toStrictEqual([200, 150, 100]);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([10, 20, 30]);
+    expect(readPixel(result.data, 2, 0, 1)).toStrictEqual([10, 20, 30]);
+    expect(readPixel(result.data, 2, 1, 1)).toStrictEqual([10, 20, 30]);
   });
 
-  it('frees every decoded layer image and returns a live result', () => {
+  it('frees every decoded layer image and returns a live DecodedLayer', () => {
     const layerBuf = makeBgMaskBuffer(255, 255, 255, 255);
     const dispose = vi.spyOn(PhotonImage.prototype, Symbol.dispose);
     const result = renderEmblemLayers(layerBuf, layerBuf, layerBuf, {
@@ -234,7 +278,7 @@ describe('renderEmblemLayers', () => {
     });
 
     expect(dispose).toHaveBeenCalledTimes(3);
-    expect(result.get_width()).toBe(2);
+    expect(result.width).toBe(2);
   });
 });
 
@@ -255,9 +299,8 @@ describe('renderEmblem', () => {
     const bgBuf = makeBgMaskBuffer(255, 255, 255, 255);
 
     const result = renderEmblem(emblem, colors, bgBuf, null, null);
-    const raw = result.get_raw_pixels();
 
-    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([9, 8, 7]);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([9, 8, 7]);
   });
 
   it('maps foreground colors from the guild colors palette', () => {
@@ -272,10 +315,9 @@ describe('renderEmblem', () => {
     const fg1Buf = pngBufferFromPixels(fg1Data, 2, 2);
 
     const result = renderEmblem(emblem, colors, bgBuf, fg1Buf, null);
-    const raw = result.get_raw_pixels();
 
     // fg1 is fully opaque everywhere, so it fully covers the mapped background color.
-    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([200, 150, 100]);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([200, 150, 100]);
   });
 
   it('falls back to red when a referenced color id is missing from the palette', () => {
@@ -287,8 +329,24 @@ describe('renderEmblem', () => {
     const bgBuf = makeBgMaskBuffer(255, 255, 255, 255);
 
     const result = renderEmblem(emblem, [], bgBuf, null, null);
-    const raw = result.get_raw_pixels();
 
-    expect(readPixel(raw, 2, 0, 0)).toStrictEqual([255, 0, 0]);
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([255, 0, 0]);
+  });
+
+  it('uses the red fallback for an omitted primary foreground color while still mapping secondary', () => {
+    const emblem = {
+      background: { id: 1, colors: [undefined] },
+      foreground: { id: 1, colors: [undefined, 6] },
+      flags: [],
+    };
+    const colors: Color[] = [makeColor(6, [10, 200, 30])];
+    // fg1 covers top-left only; fg2 covers bottom-right only.
+    const fg1Buf = pngBufferFromPixels(new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 2, 2);
+    const fg2Buf = pngBufferFromPixels(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]), 2, 2);
+
+    const result = renderEmblem(emblem, colors, makeBgMaskBuffer(0, 0, 0, 0), fg1Buf, fg2Buf);
+
+    expect(readPixel(result.data, 2, 0, 0)).toStrictEqual([255, 0, 0]);
+    expect(readPixel(result.data, 2, 1, 1)).toStrictEqual([10, 200, 30]);
   });
 });

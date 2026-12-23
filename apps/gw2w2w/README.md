@@ -31,7 +31,7 @@ Look up any guild by name or ID.
 Interactive client-side emblem builder with color pickers, layer selectors, and live preview.
 
 - `/designer` — full emblem editor with URL state serialization (shareable `?s=` shortlinks)
-- Uses Photon WASM for client-side image compositing
+- Decodes PNGs natively via `@repo/emblem-renderer/browser` and composites client-side via `@repo/emblem-renderer/pixels`
 
 ### WvW Match Tracker
 
@@ -125,7 +125,7 @@ Static assets are served from the Vite client build (`.cloudflare/output/v1/work
 - **TanStack Query** for client-side data fetching
 - **Zustand** for client-side state (user preferences, clock)
 - **Recharts** for WvW activity charts
-- **Photon WASM** for client-side emblem compositing
+- **`fast-png` (`@repo/emblem-renderer/browser` + `pixels`)** for zero-WASM client-side emblem compositing
 
 ### SSE Integration
 

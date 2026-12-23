@@ -4,15 +4,14 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 
 ## WASM (Photon)
 
-- `@cf-wasm/photon` provides the WASM image compositing runtime
+- `@cf-wasm/photon` is used inside `@repo/emblem-renderer/server` for PNG decoding, premultiplied-alpha resizing, and WebP encoding (all `PhotonImage` lifetimes stay internal via `using`)
 - Photon's Workers entry imports its `.wasm` directly, and the Cloudflare Vite plugin (behind `cf build` / `cf dev`) emits it as a separate compiled-WASM module — no build rule needed. After upgrading Photon or the plugin, check `cf build` still lists a `photon_rs_bg-*.wasm` asset with `"type": "wasm"` in `.cloudflare/output/v1/workers/default/worker.config.json`
 - In tests, Photon is stubbed via `__mocks__/cf-wasm-photon.ts` — update the mock if the Photon API surface changes
 
 ## Emblem Rendering Order
 
-- **Background:** flip horizontally first (if flagged), then composite using red channel as mask
-- **Foreground:** flip horizontally first (if flagged), then composite using alpha channel
-- Compositing is delegated to `@repo/emblem-renderer` — this worker handles I/O and WASM orchestration only
+- Compositing and horizontal/vertical flip indexing live in `@repo/emblem-renderer/pixels` (background uses its red channel as an opacity mask; foreground layers use their alpha channel)
+- Server-side decoding, resizing, and WebP encoding are imported from `@repo/emblem-renderer/server` (and size constants/types from `@repo/emblem-renderer/sizes`) — this worker handles I/O and caching only
 - Always resize **after** compositing, not before
 
 ## R2 Caching

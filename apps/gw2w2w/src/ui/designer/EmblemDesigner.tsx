@@ -13,10 +13,10 @@ import { CopyToClipboardInput } from '#ui/controls/CopyToClipboardInput';
 
 import type { EmblemFlag, EmblemState } from './types';
 import { ColorPicker } from './ColorPicker';
-import { DesignerInit } from './DesignerInit';
 import { EmblemPreview } from './EmblemPreview';
 import { LayerPicker } from './LayerPicker';
 import { decodeShortlink, encodeShortlink } from './shortlink';
+import { TextureCacheManager } from './TextureCacheManager';
 
 interface EmblemDesignerProps {
   colors: Color[];
@@ -51,6 +51,12 @@ const defaultState: EmblemState = {
   flags: ['FlipBackgroundHorizontal', 'FlipBackgroundVertical'],
 };
 
+function isFlagParamEnabled(value: string | null): boolean {
+  if (value === null) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized !== 'false' && normalized !== '0';
+}
+
 function stateFromParams(params: URLSearchParams): EmblemState {
   const s = params.get('s');
   if (isNonEmptyString(s)) return decodeShortlink(s) ?? defaultState;
@@ -61,7 +67,7 @@ function stateFromParams(params: URLSearchParams): EmblemState {
   // type guarantees its keys are exactly the EmblemFlag union.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion
   const flags = (Object.entries(FLAG_PARAM) as [EmblemFlag, string][])
-    .filter(([, param]) => params.has(param))
+    .filter(([, param]) => isFlagParamEnabled(params.get(param)))
     .map(([flag]) => flag);
   return {
     background: { id: parseNum(params.get(P.BG)), colors: [parseNum(params.get(P.BGC))] },
@@ -117,7 +123,7 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
   const previewEmblem = isEmblemEmpty ? defaultState : emblem;
 
   return (
-    <DesignerInit backgrounds={backgrounds} foregrounds={foregrounds}>
+    <TextureCacheManager backgrounds={backgrounds} foregrounds={foregrounds}>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr_1fr]">
         {/* Preview */}
         <section className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 p-4">
@@ -173,6 +179,10 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
             }}
             colors={colors}
             colorIds={emblem.background.colors}
+            flags={emblem.flags}
+            onToggleFlag={(flag) => {
+              setEmblem((prev) => ({ ...prev, flags: toggleFlag(prev.flags, flag) }));
+            }}
             label="Layer"
           />
 
@@ -226,6 +236,10 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
             }}
             colors={colors}
             colorIds={emblem.foreground.colors}
+            flags={emblem.flags}
+            onToggleFlag={(flag) => {
+              setEmblem((prev) => ({ ...prev, flags: toggleFlag(prev.flags, flag) }));
+            }}
             label="Layer"
           />
 
@@ -291,6 +305,6 @@ export function EmblemDesigner({ colors, backgrounds, foregrounds }: EmblemDesig
         <CopyToClipboardInput label="Short link" value={shortUrl} />
         <CopyToClipboardInput label="Full URL" value={fullUrl} />
       </section>
-    </DesignerInit>
+    </TextureCacheManager>
   );
 }
