@@ -28,11 +28,14 @@ describe('worker fetch', () => {
 
   it.each([
     '/wp-login.php',
+    '/wp-login%2ephp',
     '/wp-admin/install.php',
     '/wp-content/uploads/shell.php',
     '/xmlrpc.php',
     '/.env',
+    '/%2eenv',
     '/.git/config',
+    '/%2egit/config',
     '/.well-known/atproto-did',
     '/phpmyadmin/',
     '/cgi-bin/status',
@@ -45,7 +48,7 @@ describe('worker fetch', () => {
     expect(handleRequest).toHaveBeenCalledTimes(0);
   });
 
-  it.each(['/wvw/matchups/1-1', '/guilds/Team.php', '/some-typo'])(
+  it.each(['/wvw/matchups/1-1', '/guilds/Team.php', '/Guilds/Team.php', '/Guild/Team.php', '/some-typo'])(
     'passes non-probe request %s to React Router',
     async (path) => {
       handleRequest.mockResolvedValue(new Response('page'));

@@ -30,10 +30,20 @@ const requestHandler = createRequestHandler(
 const PROBE_PATH_RE = /^\/(?:\.|wp-(?:admin|content|includes|login|json)\b|xmlrpc\.php$|phpmyadmin\b|cgi-bin\/)/iu;
 const PROBE_EXT_RE = /\.(?:php\d?|phtml|asp|aspx|jsp|cgi|env|ini|sql|bak|old|orig|swp|log|xml)$/iu;
 
+function decodePathname(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
 function shouldFastReject404(pathname: string): boolean {
   if (pathname.startsWith('/assets/')) return true;
-  if (pathname.startsWith('/guilds/') || pathname.startsWith('/guild/')) return false;
-  return PROBE_PATH_RE.test(pathname) || PROBE_EXT_RE.test(pathname);
+  const normalized = decodePathname(pathname);
+  const lower = normalized.toLowerCase();
+  if (lower.startsWith('/guilds/') || lower.startsWith('/guild/')) return false;
+  return PROBE_PATH_RE.test(normalized) || PROBE_EXT_RE.test(normalized);
 }
 
 export default {
