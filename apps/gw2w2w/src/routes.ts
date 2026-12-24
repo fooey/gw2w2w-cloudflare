@@ -23,4 +23,5 @@ export default [
 
   route('api/texture', 'routes/api/texture.ts'),
   route('api/version', 'routes/api/version.ts'),
+  route('*', 'routes/not-found.tsx'),
 ] satisfies RouteConfig;

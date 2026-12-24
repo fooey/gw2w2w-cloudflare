@@ -25,13 +25,24 @@ const requestHandler = createRequestHandler(
   import.meta.env.MODE,
 );
 
+// Common automated vulnerability/CMS probes and dotfiles that never exist in this app.
+// Checked only outside `/guilds/` and `/guild/` so an unusual GW2 guild name can't be caught.
+const PROBE_PATH_RE = /^\/(?:\.|wp-(?:admin|content|includes|login|json)\b|xmlrpc\.php$|phpmyadmin\b|cgi-bin\/)/iu;
+const PROBE_EXT_RE = /\.(?:php\d?|phtml|asp|aspx|jsp|cgi|env|ini|sql|bak|old|orig|swp|log|xml)$/iu;
+
+function shouldFastReject404(pathname: string): boolean {
+  if (pathname.startsWith('/assets/')) return true;
+  if (pathname.startsWith('/guilds/') || pathname.startsWith('/guild/')) return false;
+  return PROBE_PATH_RE.test(pathname) || PROBE_EXT_RE.test(pathname);
+}
+
 export default {
   async fetch(request, env, ctx) {
     // Static assets are served before the Worker runs, so an /assets/ request only gets here when
-    // the file doesn't exist — typically a tab still open from the previous deploy asking for a
-    // chunk that build had. Answer 404 directly: passing it to React Router logs a "no route
-    // matches" error for every missing chunk.
-    if (new URL(request.url).pathname.startsWith('/assets/')) {
+    // the file doesn't exist (e.g. a tab open from a previous deploy). Similarly, automated probes
+    // like /wp-login.php or /.env never match any route. Answer 404 directly before invoking React
+    // Router to avoid burning SSR CPU on requests that can never succeed.
+    if (shouldFastReject404(new URL(request.url).pathname)) {
       return new Response('Not found', { status: 404 });
     }
 

@@ -26,12 +26,34 @@ describe('worker fetch', () => {
     expect(handleRequest).toHaveBeenCalledTimes(0);
   });
 
-  it('passes every other request to React Router', async () => {
-    handleRequest.mockResolvedValue(new Response('page'));
+  it.each([
+    '/wp-login.php',
+    '/wp-admin/install.php',
+    '/wp-content/uploads/shell.php',
+    '/xmlrpc.php',
+    '/.env',
+    '/.git/config',
+    '/.well-known/atproto-did',
+    '/phpmyadmin/',
+    '/cgi-bin/status',
+    '/config.php',
+    '/backup.sql',
+  ])('answers 404 for scanner probe %s without invoking React Router', async (path) => {
+    const response = await fetchPath(path);
 
-    const response = await fetchPath('/wvw/matchups/1-1');
-
-    await expect(response.text()).resolves.toBe('page');
-    expect(handleRequest).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(404);
+    expect(handleRequest).toHaveBeenCalledTimes(0);
   });
+
+  it.each(['/wvw/matchups/1-1', '/guilds/Team.php', '/some-typo'])(
+    'passes non-probe request %s to React Router',
+    async (path) => {
+      handleRequest.mockResolvedValue(new Response('page'));
+
+      const response = await fetchPath(path);
+
+      await expect(response.text()).resolves.toBe('page');
+      expect(handleRequest).toHaveBeenCalledTimes(1);
+    },
+  );
 });
