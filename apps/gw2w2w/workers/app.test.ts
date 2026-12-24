@@ -26,10 +26,50 @@ describe('worker fetch', () => {
     expect(handleRequest).toHaveBeenCalledTimes(0);
   });
 
-  it('passes every other request to React Router', async () => {
+  it.each([
+    '/wp-login.php',
+    '/wp-login%2ephp',
+    '/wp-admin/install.php',
+    '/wp-content/uploads/shell.php',
+    '/xmlrpc.php',
+    '/.env',
+    '/%2eenv',
+    '/.git/config',
+    '/%2egit/config',
+    '/api/.git/config',
+    '/.well-known/atproto-did',
+    '/phpmyadmin/',
+    '/cgi-bin/status',
+    '/config.php',
+    '/config.js',
+    '/config.json',
+    '/api/runtime-config.json',
+    '/api/env.js',
+    '/api/appsettings.json',
+    '/api/health',
+    '/backup.sql',
+  ])('answers 404 for scanner probe %s without invoking React Router', async (path) => {
+    const response = await fetchPath(path);
+
+    expect(response.status).toBe(404);
+    expect(handleRequest).toHaveBeenCalledTimes(0);
+  });
+
+  it.each([
+    '/wvw/matchups/1-1',
+    '/wvw/matchups.data',
+    '/api/version',
+    '/api/version/',
+    '/api/texture',
+    '/api/texture/',
+    '/guilds/Team.php',
+    '/Guilds/Team.php',
+    '/Guild/Team.php',
+    '/some-typo',
+  ])('passes non-probe request %s to React Router', async (path) => {
     handleRequest.mockResolvedValue(new Response('page'));
 
-    const response = await fetchPath('/wvw/matchups/1-1');
+    const response = await fetchPath(path);
 
     await expect(response.text()).resolves.toBe('page');
     expect(handleRequest).toHaveBeenCalledTimes(1);
