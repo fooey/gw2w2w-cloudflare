@@ -45,7 +45,7 @@ function shouldFastReject404(pathname: string): boolean {
   const normalized = decodePathname(pathname);
   const lower = normalized.toLowerCase();
   if (lower.startsWith('/guilds/') || lower.startsWith('/guild/')) return false;
-  if (lower.startsWith('/api/') && !KNOWN_API_PATHS.has(lower)) return true;
+  if (lower.startsWith('/api/') && !KNOWN_API_PATHS.has(lower.replace(/\/+$/u, ''))) return true;
   return PROBE_PATH_RE.test(normalized) || PROBE_EXT_RE.test(normalized);
 }
 
