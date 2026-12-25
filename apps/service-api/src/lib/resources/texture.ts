@@ -7,9 +7,9 @@ import { CACHE_TTL, getEnableCacheLogging } from '#lib/resources/constants';
 
 import { InflightLoads } from './inflight';
 
-const textureInflight = new InflightLoads<ArrayBuffer | null>();
+const textureInflight = new InflightLoads<ArrayBuffer>();
 
-async function loadTexture(url: string, objectStore: CacheProviders['objectStore']): Promise<ArrayBuffer | null> {
+async function loadTexture(url: string, objectStore: CacheProviders['objectStore']): Promise<ArrayBuffer> {
   const objectKey = `textures:${encodeURIComponent(url)}`;
 
   // Only accept complete PNGs (rejects 0-byte bodies, HTML error pages, and truncated downloads).
@@ -23,9 +23,13 @@ async function loadTexture(url: string, objectStore: CacheProviders['objectStore
   if (getEnableCacheLogging()) console.info(`object MISS for ${objectKey}`);
 
   const response = await fetch(url, { headers: { 'User-Agent': 'gw2w2w.com' } });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    throw new Error(`Failed to fetch texture [${url}]: ${response.status.toString()} ${response.statusText}`);
+  }
   const buffer = await response.arrayBuffer();
-  if (!isPngBuffer(buffer)) return null;
+  if (!isPngBuffer(buffer)) {
+    throw new Error(`Upstream returned invalid PNG texture [${url}] (${buffer.byteLength.toString()} bytes)`);
+  }
 
   try {
     await objectStore.put(objectKey, buffer, {

@@ -17,8 +17,13 @@ import { waitUntil } from 'cloudflare:workers';
  *
  * Only share the in-flight promise here; keep finished values in plain maps, never promises.
  */
+interface InflightEntry<T> {
+  promise: Promise<T>;
+  settled: boolean;
+}
+
 export class InflightLoads<T> {
-  readonly #pending = new Map<string, Promise<T>>();
+  readonly #pending = new Map<string, InflightEntry<T>>();
   readonly #keepAlive: (promise: Promise<unknown>) => void;
 
   public constructor(keepAlive: (promise: Promise<unknown>) => void = keepRequestAlive) {
@@ -27,17 +32,19 @@ export class InflightLoads<T> {
 
   /** Runs `load` for `key`, or joins the load already in flight for it. `onJoin` runs on joining. */
   public async run(key: string, load: () => Promise<T>, onJoin?: () => void): Promise<T> {
-    const pending = this.#pending.get(key);
-    if (pending) {
+    const entry = this.#pending.get(key);
+    if (entry) {
       onJoin?.();
       try {
-        return await pending;
+        return await entry.promise;
       } catch (error) {
-        // A load that really failed has already removed itself (its cleanup runs before this
-        // continuation): report the same error rather than retrying a rate-limited upstream.
-        if (this.#pending.get(key) !== pending) throw error;
-        // Still registered, so it never settled: the request that started it ended. Run our own.
-        this.#pending.delete(key);
+        // A load that really failed has already marked itself settled (its cleanup runs before
+        // this continuation): report the same error rather than retrying a rate-limited upstream.
+        if (entry.settled) throw error;
+        // Never settled: the request that started it ended. Remove it if still registered and
+        // re-enter run() so sibling waiters coalesce onto whichever replacement load starts first.
+        if (this.#pending.get(key) === entry) this.#pending.delete(key);
+        return this.run(key, load, onJoin);
       }
     }
     return this.#start(key, load);
@@ -45,7 +52,8 @@ export class InflightLoads<T> {
 
   async #start(key: string, load: () => Promise<T>): Promise<T> {
     const promise = load();
-    this.#pending.set(key, promise);
+    const entry: InflightEntry<T> = { promise, settled: false };
+    this.#pending.set(key, entry);
     // This await is registered before any joiner's, so the cleanup runs first when the load settles.
     const cleanup = (async () => {
       try {
@@ -53,7 +61,8 @@ export class InflightLoads<T> {
       } catch {
         // The caller that started the load reports its error.
       } finally {
-        if (this.#pending.get(key) === promise) this.#pending.delete(key);
+        entry.settled = true;
+        if (this.#pending.get(key) === entry) this.#pending.delete(key);
       }
     })();
     this.#keepAlive(cleanup);

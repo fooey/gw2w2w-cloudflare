@@ -33,4 +33,14 @@ describe('isPngBuffer', () => {
   it('rejects a buffer shorter than the minimum PNG length', () => {
     expect(isPngBuffer(VALID_PNG.subarray(0, 20))).toBe(false);
   });
+
+  it('rejects a PNG exceeding the max byte length', () => {
+    const oversized = new Uint8Array(1024 * 1024 + 1);
+    oversized.set(VALID_PNG.subarray(0, 16), 0);
+    oversized.set(VALID_PNG.subarray(-12), oversized.byteLength - 12);
+
+    expect(isPngBuffer(oversized)).toBe(false);
+    expect(isPngBuffer(VALID_PNG, VALID_PNG.byteLength - 1)).toBe(false);
+    expect(isPngBuffer(VALID_PNG, VALID_PNG.byteLength)).toBe(true);
+  });
 });

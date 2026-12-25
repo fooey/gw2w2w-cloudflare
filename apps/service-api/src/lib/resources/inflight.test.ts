@@ -54,11 +54,29 @@ describe('InflightLoads', () => {
   });
 
   it('keeps the starting request alive until its load settles', async () => {
-    const keepAlive = vi.fn<(promise: Promise<unknown>) => void>();
+    let keepAliveSettled = false;
+    const keepAlive = vi.fn<(promise: Promise<unknown>) => void>((promise) => {
+      void (async () => {
+        await promise;
+        keepAliveSettled = true;
+      })();
+    });
     const loads = new InflightLoads<string>(keepAlive);
-    await loads.run('k', async () => 'value');
+    const pending = Promise.withResolvers<string>();
+
+    const running = loads.run('k', async () => pending.promise);
+    await Promise.resolve();
 
     expect(keepAlive).toHaveBeenCalledTimes(1);
+    expect(keepAliveSettled).toBe(false);
+
+    pending.resolve('value');
+
+    await expect(running).resolves.toBe('value');
+
+    await vi.waitFor(() => {
+      expect(keepAliveSettled).toBe(true);
+    });
   });
 
   it('reports a real failure to joiners without running the load again', async () => {
@@ -80,6 +98,24 @@ describe('InflightLoads', () => {
 
     await expect(loads.run('k', load)).resolves.toBe('fresh');
     await expect(starter).resolves.toBe('starter ended');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces multiple joiners onto a single replacement load when the starter request ends', async () => {
+    const loads = new InflightLoads<string>(noKeepAlive);
+    const { promise } = droppedLoad();
+    const replacement = Promise.withResolvers<string>();
+    const load = vi.fn<() => Promise<string>>().mockReturnValueOnce(promise).mockReturnValueOnce(replacement.promise);
+    const starter = outcome(loads.run('k', load));
+    const joiner1 = loads.run('k', load);
+    const joiner2 = loads.run('k', load);
+
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    replacement.resolve('fresh');
+
+    await expect(Promise.all([starter, joiner1, joiner2])).resolves.toStrictEqual(['starter ended', 'fresh', 'fresh']);
     expect(load).toHaveBeenCalledTimes(2);
   });
 

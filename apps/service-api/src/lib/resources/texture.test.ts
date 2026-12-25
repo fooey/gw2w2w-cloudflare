@@ -66,19 +66,31 @@ describe('getTextureArrayBuffer', () => {
     expect(toBytes(result)).toStrictEqual([...PNG_BYTES]);
   });
 
-  it('returns null without writing to R2 when CDN returns an empty 200 body', async () => {
+  it('throws without writing to R2 when CDN returns a non-OK status', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('Unavailable', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { objectStore, put } = makeStore(null);
+
+    await expect(
+      getTextureArrayBuffer('https://render.guildwars2.com/file/abc/error-cdn.png', objectStore),
+    ).rejects.toThrow('Failed to fetch texture');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('throws without writing to R2 when CDN returns an empty 200 body', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(new Uint8Array(0), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { objectStore, put } = makeStore(null);
 
-    const result = await getTextureArrayBuffer('https://render.guildwars2.com/file/abc/zero-cdn.png', objectStore);
-
-    expect(result).toBeNull();
+    await expect(
+      getTextureArrayBuffer('https://render.guildwars2.com/file/abc/zero-cdn.png', objectStore),
+    ).rejects.toThrow('Upstream returned invalid PNG texture');
     expect(put).not.toHaveBeenCalled();
   });
 
-  it('returns null without writing to R2 when CDN returns HTML or a truncated PNG', async () => {
+  it('throws without writing to R2 when CDN returns HTML or a truncated PNG', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -89,10 +101,10 @@ describe('getTextureArrayBuffer', () => {
 
     await expect(
       getTextureArrayBuffer('https://render.guildwars2.com/file/abc/html-cdn.png', objectStore),
-    ).resolves.toBeNull();
+    ).rejects.toThrow('Upstream returned invalid PNG texture');
     await expect(
       getTextureArrayBuffer('https://render.guildwars2.com/file/abc/truncated-cdn.png', objectStore),
-    ).resolves.toBeNull();
+    ).rejects.toThrow('Upstream returned invalid PNG texture');
     expect(put).not.toHaveBeenCalled();
   });
 

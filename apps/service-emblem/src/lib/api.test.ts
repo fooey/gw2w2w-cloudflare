@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
+import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
 import { getEmblemBytes, HttpError } from './api';
 
@@ -91,5 +92,24 @@ describe('getEmblemBytes', () => {
         makeCacheProviders(),
       ),
     ).rejects.toStrictEqual(new HttpError(404, 'Color not found'));
+  });
+
+  it('throws HttpError(502) when loading an emblem texture fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(getTextureArrayBuffer).mockRejectedValueOnce(new Error('Upstream returned invalid PNG texture'));
+    const { apiClient } = makeApiClient({
+      '/gw2/emblem/background/1': () =>
+        Response.json({ id: 1, layers: ['https://render.guildwars2.com/file/abc/bg.png'] }),
+      '/gw2/emblem/foreground/1': () => Response.json({ id: 1, layers: [] }),
+    });
+
+    await expect(
+      getEmblemBytes(
+        apiClient,
+        { background: { id: 1, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] },
+        makeCacheProviders(),
+      ),
+    ).rejects.toStrictEqual(new HttpError(502, 'Failed to load emblem texture'));
+    expect(errorSpy).toHaveBeenCalledTimes(1);
   });
 });

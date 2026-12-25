@@ -66,8 +66,13 @@ export async function getGuild(guildId: string, env: CloudflareEnv): Promise<Gui
       const { kvStore } = cacheProviders;
       const kvOptions = { expirationTtl: CACHE_TTL.user.kv };
 
-      // Store reverse index: guild name -> guild data
-      await kvStore.put(getGuildNameKey(freshGuild.name), JSON.stringify(freshGuild.id), kvOptions);
+      // Store reverse index: guild name -> guild id (best-effort; don't fail the guild fetch on KV error)
+      const nameKey = getGuildNameKey(freshGuild.name);
+      try {
+        await kvStore.put(nameKey, JSON.stringify(freshGuild.id), kvOptions);
+      } catch (writeError) {
+        console.warn(`kv write [${nameKey}] failed (serving fresh guild anyway):`, writeError);
+      }
 
       return freshGuild;
     },
