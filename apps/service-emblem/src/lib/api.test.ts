@@ -5,7 +5,7 @@ import type { ServiceApiAppType } from '@repo/service-api';
 import type { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
 
-import { clearIsolateCaches, getEmblemBytes, HttpError } from './api';
+import { clearIsolateCaches, getEmblemBytes, getEmblemBytesByGuildId, HttpError } from './api';
 
 vi.mock(import('@repo/service-api/lib/resources'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -33,6 +33,13 @@ function makeApiClient(routes: Readonly<Record<string, () => Response>>) {
 function makeCacheProviders(): ReturnType<typeof createCacheProviders> {
   // getTextureArrayBuffer is mocked above, so the R2/KV bindings are never accessed in this suite.
   return {} as unknown as ReturnType<typeof createCacheProviders>;
+}
+
+function mockTextureLookup(responders: Readonly<Record<string, () => Promise<ArrayBuffer>>>): void {
+  vi.mocked(getTextureArrayBuffer).mockImplementation(async (url) => {
+    const responder = url === null ? undefined : responders[url];
+    return responder ? responder() : null;
+  });
 }
 
 describe('getEmblemBytes', () => {
@@ -211,5 +218,86 @@ describe('getEmblemBytes', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(6);
     expect(getTextureArrayBuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces the 8 MiB texture ceiling without double-counting concurrent misses', async () => {
+    const fiveMib = new ArrayBuffer(5 * 1024 * 1024);
+    const threeMib = new ArrayBuffer(3 * 1024 * 1024);
+    const oneByte = new ArrayBuffer(1);
+    const pendingFirst = Promise.withResolvers<ArrayBuffer>();
+
+    mockTextureLookup({
+      'https://render.guildwars2.com/file/abc/a.png': async () => pendingFirst.promise,
+      'https://render.guildwars2.com/file/abc/b.png': async () => threeMib,
+      'https://render.guildwars2.com/file/abc/c.png': async () => oneByte,
+    });
+
+    const { apiClient } = makeApiClient({
+      '/gw2/emblem/background/1': () =>
+        Response.json({ id: 1, layers: ['https://render.guildwars2.com/file/abc/a.png'] }),
+      '/gw2/emblem/background/2': () =>
+        Response.json({ id: 2, layers: ['https://render.guildwars2.com/file/abc/b.png'] }),
+      '/gw2/emblem/background/3': () =>
+        Response.json({ id: 3, layers: ['https://render.guildwars2.com/file/abc/c.png'] }),
+      '/gw2/emblem/foreground/1': () => Response.json({ id: 1, layers: [] }),
+    });
+
+    // Two concurrent misses for a.png (5 MiB) must only count 5 MiB once, leaving 3 MiB free.
+    const emblemA = { background: { id: 1, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] };
+    const concurrentA = Promise.all([
+      getEmblemBytes(apiClient, emblemA, makeCacheProviders()),
+      getEmblemBytes(apiClient, emblemA, makeCacheProviders()),
+    ]);
+    pendingFirst.resolve(fiveMib);
+    await concurrentA;
+
+    // b.png (3 MiB) brings total to exactly 8 MiB and is cached on the second call.
+    const emblemB = { background: { id: 2, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] };
+    await getEmblemBytes(apiClient, emblemB, makeCacheProviders());
+    await getEmblemBytes(apiClient, emblemB, makeCacheProviders());
+
+    // c.png (1 byte) would exceed 8 MiB, so it renders cleanly without being cached.
+    const emblemC = { background: { id: 3, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] };
+    const firstC = await getEmblemBytes(apiClient, emblemC, makeCacheProviders());
+    const secondC = await getEmblemBytes(apiClient, emblemC, makeCacheProviders());
+
+    expect(firstC).toBeInstanceOf(Uint8Array);
+    expect(secondC).toBeInstanceOf(Uint8Array);
+    // 2 concurrent calls for a.png + 1 for b.png (second hit cache) + 2 for c.png (not cached).
+    expect(getTextureArrayBuffer).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not isolate-cache guild lookups in getEmblemBytesByGuildId', async () => {
+    const guildId = '4BBB52AA-D768-4FC6-8EDE-C299F2822F0F';
+    const guildResponder = vi
+      .fn<() => Response>()
+      .mockReturnValueOnce(
+        Response.json({
+          id: guildId,
+          name: 'ArenaNet',
+          tag: 'ANet',
+          emblem: { background: { id: 1, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] },
+        }),
+      )
+      .mockReturnValueOnce(
+        Response.json({
+          id: guildId,
+          name: 'ArenaNet',
+          tag: 'ANet',
+          emblem: { background: { id: 1, colors: [] }, foreground: { id: 1, colors: [] }, flags: [] },
+        }),
+      );
+    const { apiClient, fetcher } = makeApiClient({
+      [`/gw2/guild/${guildId}`]: guildResponder,
+      '/gw2/emblem/background/1': () => Response.json({ id: 1, layers: [] }),
+      '/gw2/emblem/foreground/1': () => Response.json({ id: 1, layers: [] }),
+    });
+
+    await getEmblemBytesByGuildId(apiClient, guildId, makeCacheProviders());
+    await getEmblemBytesByGuildId(apiClient, guildId, makeCacheProviders());
+
+    expect(guildResponder).toHaveBeenCalledTimes(2);
+    // 2 guild fetches + 2 initial emblem layer fetches (layers are reused on the second call).
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });
