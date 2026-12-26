@@ -28,6 +28,13 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 - Binds only `emblem.gw2w2w.com` (Workers Cache keys exclude `Host`; legacy `guilds.gw2w2w.com` redirects live in Cloudflare Zone Redirect Rules)
 - Guild emblems (`/:guildId`) emit `Cache-Control: public, max-age=86400`; `/custom` emits `Cache-Control: public, max-age=31536000, immutable`
 
+## In-Isolate Memory Cache & Placement
+
+- `lib/api.ts` keeps plain module-level `Map` caches for finished values only — never store `Promise`s across requests in `workerd`
+- Cached in isolate memory: immutable content-addressed PNG textures (plain `Map`, 8 MiB hard ceiling — full ~650-texture catalog is ~3.1 MB) and static patch-cycle `Color` / `Emblem` layer definitions (30-minute TTL `Map`s, ~220 KB total). Never isolate-cache `Guild` records or rendered WebPs so this layer adds no extra staleness on top of their R2/HTTP TTLs (or future purges)
+- Call `clearIsolateCaches()` in `beforeEach` for tests in `lib/api.test.ts` so module-level caches don't bleed across cases
+- `cloudflare.config.ts` enables `placement: { mode: 'smart' }` so cache-miss invocations execute closer to R2 and `service-api` while Workers Cache serves hits at the edge
+
 ## Service Binding to service-api
 
 - Uses Hono RPC (`hc`) with `SERVICE_API.fetch` as the transport — not raw `fetch()`

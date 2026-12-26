@@ -17,9 +17,10 @@ export default defineConfig({
     cache: {
       enabled: true,
     },
-    // See https://developers.cloudflare.com/workers/configuration/placement/#specify-a-host-endpoint
+    // Route cache-miss invocations near R2, D1, MatchupPoller DO, and upstream/proxy endpoints;
+    // cache hits stay at the edge via Workers Cache.
     placement: {
-      hostname: 'api.guildwars2.com',
+      mode: 'smart',
     },
     observability: {
       logs: {

@@ -44,9 +44,11 @@ Worker configuration lives in `cloudflare.config.ts` (the cf CLI); dev-server se
 
 Uses Hono RPC (`hc`) via the `SERVICE_API` Service Binding for typed, zero-latency calls to `service-api`. The `getApiClient()` helper configures `SERVICE_API.fetch` as the custom fetch implementation.
 
-### Caching
+### Caching & Placement
 
 - **Native Workers Cache:** Tiered, request-collapsing edge cache in front of the Worker (unannotated errors default to `no-store`)
+- **Smart Placement:** Enabled (`placement: { mode: 'smart' }`) so cache-miss renders execute closer to R2 and `service-api`, while cache hits stay at the edge
+- **In-isolate memory caches (`lib/api.ts`):** Warm isolates retain immutable raw PNG textures in a plain `Map` (hard-capped at 8 MiB; full catalog is ~3.1 MB) and static `Color` / `Emblem` layer definitions in 30-minute TTL `Map`s (~220 KB total); mutable guild specs and rendered WebPs are never isolate-cached
 - **R2 object cache:** Rendered emblems stored with `expiresAt` in custom metadata
 - **Guild emblems (`/:guildId`):** Served with `Cache-Control: public, max-age=86400` (24h)
 - **Custom emblems (`/custom`):** Served with `Cache-Control: public, max-age=31536000, immutable` (1 year)
