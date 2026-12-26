@@ -26,4 +26,14 @@ describe('service-emblem smoke tests', () => {
     expect(res.status).toBe(400);
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
+
+  it('percent-encodes non-ASCII guild names in legacy /guilds/* and /short/:guildId redirects', async () => {
+    const guildsRes = await app.request('/guilds/einh%C3%A4rjar/256.svg');
+    const shortRes = await app.request('/short/valkyrja-s%C3%B6ngur');
+
+    expect(guildsRes.status).toBe(308);
+    expect(guildsRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/einh%C3%A4rjar');
+    expect(shortRes.status).toBe(308);
+    expect(shortRes.headers.get('location')).toBe('/valkyrja-s%C3%B6ngur');
+  });
 });

@@ -14,7 +14,7 @@ const EMBLEM_HOST_DEVELOPMENT = 'http://127.0.0.1:8787';
 const emblemHost = import.meta.env.PROD ? EMBLEM_HOST_PRODUCTION : EMBLEM_HOST_DEVELOPMENT;
 
 export const getEmblemSrc = (guildId: string, size?: EmblemSize) => {
-  const url = `${emblemHost}/${guildId}`;
+  const url = `${emblemHost}/${encodeURIComponent(guildId)}`;
   return size !== undefined && size !== DEFAULT_EMBLEM_SIZE ? `${url}?size=${size}` : url;
 };
 
