@@ -9,8 +9,50 @@ import type { Color, Emblem, Guild } from '@repo/service-api/types';
 import { encodeEmblemWebp, renderEmblem } from '@repo/emblem-renderer/server';
 import { DEFAULT_EMBLEM_SIZE } from '@repo/emblem-renderer/sizes';
 import { getTextureArrayBuffer } from '@repo/service-api/lib/resources';
+import { minutes } from '@repo/service-api/lib/resources/constants';
+import { isEmpty } from '@repo/utils';
 
 import type { CloudflareEnv } from '#index';
+
+const METADATA_CACHE_TTL_MS = minutes(30) * 1000;
+const TEXTURE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+
+interface TtlEntry<V> {
+  readonly value: V;
+  readonly expiresAt: number;
+}
+
+// Immutable content-addressed GW2 PNG textures (~650 total across the game, ~4.7 KB avg ≈ 3.1 MB).
+// Plain Map with a hard 8 MiB ceiling — the full catalog fits in warm isolate RAM without LRU churn.
+const textureCache = new Map<string, ArrayBuffer>();
+let textureCacheBytes = 0;
+
+// Static patch-cycle metadata (~630 colors + ~330 emblem defs ≈ 220 KB total).
+// 30-minute TTL keeps long-lived isolates fresh after game patches without repeated SERVICE_API hops.
+const emblemLayerCache = new Map<string, TtlEntry<Emblem>>();
+const colorCache = new Map<number, TtlEntry<Color>>();
+
+function getTtlCached<K, V>(cache: Map<K, TtlEntry<V>>, key: K): V | undefined {
+  const entry = cache.get(key);
+  if (entry === undefined) return undefined;
+  if (Date.now() >= entry.expiresAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+function setTtlCached<K, V>(cache: Map<K, TtlEntry<V>>, key: K, value: V): void {
+  cache.set(key, { value, expiresAt: Date.now() + METADATA_CACHE_TTL_MS });
+}
+
+/** Clears all in-isolate caches (used by tests for isolation between cases). */
+export function clearIsolateCaches(): void {
+  textureCache.clear();
+  textureCacheBytes = 0;
+  emblemLayerCache.clear();
+  colorCache.clear();
+}
 
 export type ApiClient = ReturnType<typeof hc<ServiceApiAppType>>;
 
@@ -45,8 +87,13 @@ export async function searchGuild(apiClient: ApiClient, name: string): Promise<G
 }
 
 export async function getColor(apiClient: ApiClient, colorId: number): Promise<Color> {
+  const cached = getTtlCached(colorCache, colorId);
+  if (cached !== undefined) return cached;
+
   const colorApi = apiClient.gw2.color[':colorId'];
-  return parseResponse(colorApi.$get({ param: { colorId: colorId.toString() } }));
+  const color = await parseResponse(colorApi.$get({ param: { colorId: colorId.toString() } }));
+  setTtlCached(colorCache, colorId, color);
+  return color;
 }
 
 export async function getColors(apiClient: ApiClient, colorIds: number[]): Promise<Color[]> {
@@ -65,8 +112,14 @@ export async function getEmblemLayer(
   layer: 'background' | 'foreground',
   emblemId: number,
 ): Promise<Emblem> {
+  const cacheKey = `${layer}:${emblemId.toString()}`;
+  const cached = getTtlCached(emblemLayerCache, cacheKey);
+  if (cached !== undefined) return cached;
+
   const emblemLayerApi = apiClient.gw2.emblem[':layer'][':emblemId'];
-  return parseResponse(emblemLayerApi.$get({ param: { layer, emblemId: emblemId.toString() } }));
+  const emblem = await parseResponse(emblemLayerApi.$get({ param: { layer, emblemId: emblemId.toString() } }));
+  setTtlCached(emblemLayerCache, cacheKey, emblem);
+  return emblem;
 }
 
 export interface RenderedEmblem {
@@ -103,6 +156,22 @@ export async function getEmblemBytesByGuildId(
   return { base, bytes };
 }
 
+async function getCachedTextureArrayBuffer(
+  url: string | null,
+  objectStore: ReturnType<typeof createCacheProviders>['objectStore'],
+): Promise<ArrayBuffer | null> {
+  if (isEmpty(url)) return null;
+  const cached = textureCache.get(url);
+  if (cached !== undefined) return cached;
+
+  const buffer = await getTextureArrayBuffer(url, objectStore);
+  if (buffer !== null && !textureCache.has(url) && textureCacheBytes + buffer.byteLength <= TEXTURE_CACHE_MAX_BYTES) {
+    textureCache.set(url, buffer);
+    textureCacheBytes += buffer.byteLength;
+  }
+  return buffer;
+}
+
 async function fetchLayerTextures(
   apiClient: ApiClient,
   layer: 'background' | 'foreground',
@@ -122,7 +191,7 @@ async function fetchLayerTextures(
   }
 
   try {
-    return await Promise.all(indices.map(async (i) => getTextureArrayBuffer(def.layers[i] ?? null, objectStore)));
+    return await Promise.all(indices.map(async (i) => getCachedTextureArrayBuffer(def.layers[i] ?? null, objectStore)));
   } catch (error) {
     console.error(`Failed to load ${layer} emblem ${emblemId.toString()} textures:`, error);
     throw new HttpError(502, 'Failed to load emblem texture');

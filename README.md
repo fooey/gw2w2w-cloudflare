@@ -84,6 +84,7 @@ The rendering pipeline is split across three files in `packages/emblem-renderer`
 `service-api` and `service-emblem` pair Cloudflare's edge HTTP cache with persistent backing storage to minimize GW2 API calls and Worker CPU time:
 
 - **Cloudflare Native Workers Cache** — Edge HTTP cache in front of `service-api` and `service-emblem` (including Service Binding calls), with built-in tiered caching and request collapsing, controlled via `Cache-Control`, `Vary`, and `Cache-Tag` headers (`ctx.cache.purge()` invalidates patch-cycle routes when a new GW2 build drops).
+- **In-isolate memory cache (`service-emblem`)** — Per-isolate `Map` caches for immutable content-addressed PNG textures (hard-capped at 8 MiB; the full ~650-texture catalog is ~3.1 MB) and static patch-cycle `Color` / `Emblem` layer definitions (30-minute TTL, ~220 KB total), eliminating repeated R2 reads and `SERVICE_API` hops on warm isolates. Guild specs and rendered WebPs are deliberately excluded so emblem updates and cache purges take effect immediately.
 - **Cloudflare KV** — Fast, globally-replicated key/value store for small lookups (guild name → ID mappings and build metadata).
 - **Cloudflare R2** — Persistent object storage for larger payloads (GW2 JSON collections, guild specs, raw PNG textures, and rendered WebP emblems so each unique emblem is rendered only once).
 
@@ -142,7 +143,7 @@ The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-
 ## Key Design Decisions
 
 **Three Workers instead of one**
-`service-emblem` and `service-api` are split into separate Workers rather than merged. They have different scaling profiles (emblem requests are CPU-heavy due to WASM; API requests are I/O-bound), different cache TTL strategies, and different placement requirements (`service-api` is placement-hinted near `api.guildwars2.com` for low-latency upstream calls). Keeping them separate also means a WASM crash in `service-emblem` cannot take down the API.
+`service-emblem` and `service-api` are split into separate Workers rather than merged. They have different scaling profiles (emblem requests are CPU-heavy due to WASM; API requests are I/O-bound), different cache TTL strategies, and independent Smart Placement profiles. Keeping them separate also means a WASM crash in `service-emblem` cannot take down the API.
 
 **Service Bindings for Worker-to-Worker communication**
 `service-emblem` calls `service-api` via a [Cloudflare Service Binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) rather than an HTTP fetch. This bypasses the network stack entirely — the call is dispatched in the same Cloudflare data center with no round-trip latency. Combined with [Hono RPC](https://hono.dev/docs/guides/rpc), the call site is fully type-safe end-to-end with no generated client code or OpenAPI spec required.
@@ -156,8 +157,8 @@ Every R2 and KV write adds ±10% random jitter to its expiry time. Without this,
 **Single-pass `Uint32Array` compositing**
 Cloudflare Workers enforce a **50ms CPU time limit**. The WASM-based pixel compositing loop processes all layers in a single pass over a `Uint32Array` buffer — no intermediate `ImageData` allocations, no per-pixel branch on layer count. On a three-layer emblem at 256×256px this fits well within the budget even in a cold isolate.
 
-**Placement hints near the upstream API**
-`service-api` sets `placement.hostname: "api.guildwars2.com"` in its `cloudflare.config.ts`. Cloudflare uses HTTP HEAD probes to locate the GW2 API and routes all Worker invocations to the nearest PoP. For the cold-cache path (500-guild fan-out), this cuts per-round-trip latency from ~200ms (cross-continent) to ~5–10ms, reducing total cold fill time by over 10×.
+**Smart Placement for backend-heavy Workers**
+Both `service-api` and `service-emblem` enable Smart Placement (`placement: { mode: 'smart' }`) in their `cloudflare.config.ts`. Cloudflare measures end-to-end request duration and routes cache-miss invocations closer to their backend dependencies (R2, D1, `MatchupPoller` DO, `service-api`, and the GW2 API / home proxy), improving isolate warmth as well, while Native Workers Cache keeps edge cache hits at the nearest edge PoP.
 
 **Texture proxy route in the frontend app**
 `GET /api/texture?url=<encoded-gw2-render-url>` serves texture PNGs for the browser designer. It reads from the same `EMBLEM_ASSETS` R2 bucket bound to the frontend Worker, so the cache is shared with `service-emblem` — any texture pre-warmed by a guild emblem render is instantly available to the designer. The route validates that the `url` parameter is strictly a `render.guildwars2.com` path before fetching, preventing open-proxy abuse.

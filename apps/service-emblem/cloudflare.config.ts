@@ -10,6 +10,10 @@ export default defineConfig({
     cache: {
       enabled: true,
     },
+    // Route cache-miss invocations closer to R2 and service-api; cache hits stay at the edge via Workers Cache.
+    placement: {
+      mode: 'smart',
+    },
     observability: {
       logs: {
         enabled: true,
