@@ -21,10 +21,11 @@ function makeContext(cachedBytes?: ArrayBuffer | null, putImpl?: () => Promise<u
   );
   const put = vi.fn<() => Promise<unknown>>(putImpl ?? (async () => null));
   const pending: Promise<unknown>[] = [];
+  const waitUntil = vi.fn<(promise: Promise<unknown>) => void>((promise) => {
+    pending.push(promise);
+  });
   const ctx = {
-    waitUntil: vi.fn<(promise: Promise<unknown>) => void>((promise) => {
-      pending.push(promise);
-    }),
+    waitUntil,
   } as unknown as ExecutionContext;
   const env = {
     EMBLEM_ASSETS: { get, put },
@@ -37,6 +38,7 @@ function makeContext(cachedBytes?: ArrayBuffer | null, putImpl?: () => Promise<u
     context,
     get,
     put,
+    waitUntil,
     flushWaitUntil: async () => Promise.all(pending),
   };
 }
@@ -60,7 +62,7 @@ describe('api/texture loader', () => {
     const missing = await loader({ request: makeRequest(), context } as never);
     const wrongHost = await loader({ request: makeRequest('https://example.com/file/a.png'), context } as never);
     const traversal = await loader({
-      request: makeRequest('https://render.guildwars2.com/file/../secret.png'),
+      request: makeRequest('https://render.guildwars2.com/file/%2e%2e%2fsecret.png'),
       context,
     } as never);
 
@@ -84,12 +86,33 @@ describe('api/texture loader', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it('refetches from CDN and updates R2 when the cached entry is empty or corrupt', async () => {
+  it('refetches from CDN and updates R2 when the cached entry is empty', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(PNG_BYTES, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const { context, put, flushWaitUntil } = makeContext(new ArrayBuffer(0));
+    const { context, put, waitUntil, flushWaitUntil } = makeContext(new ArrayBuffer(0));
 
     const res = await loader({ request: makeRequest(TEXTURE_URL), context } as never);
+
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+
+    await flushWaitUntil();
+
+    expect(res.status).toBe(200);
+    expect([...new Uint8Array(await res.arrayBuffer())]).toStrictEqual([...PNG_BYTES]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches from CDN and updates R2 when the cached entry is a truncated PNG', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(PNG_BYTES, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const truncated = new Uint8Array(PNG_BYTES.subarray(0, -4)).buffer;
+    const { context, put, waitUntil, flushWaitUntil } = makeContext(truncated);
+
+    const res = await loader({ request: makeRequest(TEXTURE_URL), context } as never);
+
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+
     await flushWaitUntil();
 
     expect(res.status).toBe(200);
@@ -124,11 +147,14 @@ describe('api/texture loader', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(PNG_BYTES, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const { context, flushWaitUntil } = makeContext(null, async () => {
+    const { context, waitUntil, flushWaitUntil } = makeContext(null, async () => {
       throw new Error('R2 internal error (10001)');
     });
 
     const res = await loader({ request: makeRequest(TEXTURE_URL), context } as never);
+
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+
     await flushWaitUntil();
 
     expect(res.status).toBe(200);
