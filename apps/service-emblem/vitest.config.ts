@@ -14,6 +14,11 @@ export default mergeConfig(
           find: '@cf-wasm/photon',
           replacement: path.resolve(import.meta.dirname, './src/__mocks__/cf-wasm-photon.ts'),
         },
+        // Stub out the Workers runtime module (service-api's inflight.ts imports waitUntil)
+        {
+          find: 'cloudflare:workers',
+          replacement: path.resolve(import.meta.dirname, './src/__mocks__/cloudflare-workers.ts'),
+        },
       ],
     },
   }),

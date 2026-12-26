@@ -1,5 +1,5 @@
 import { CACHE_TTL } from '@repo/service-api/lib/resources/constants';
-import { isEmpty, isNonEmptyString } from '@repo/utils';
+import { isEmpty, isNonEmptyString, isPngBuffer } from '@repo/utils';
 
 import { cloudflareContext } from '#lib/cloudflare-context';
 
@@ -54,16 +54,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env, ctx } = context.get(cloudflareContext);
   const r2Key = R2_KEY_PREFIX + encodeURIComponent(safeUrl.toString());
 
-  // Check R2 cache first (shared with service-emblem)
+  // Check R2 cache first (shared with service-emblem); treat empty/corrupt entries as missing.
   const cached = await env.EMBLEM_ASSETS.get(r2Key);
   if (cached) {
     const buf = await cached.arrayBuffer();
-    return new Response(buf, {
-      headers: {
-        'Content-Type': 'image/png',
-        'Cache-Control': `public, max-age=${CACHE_TTL.immutable.kv}, immutable`,
-      },
-    });
+    if (isPngBuffer(buf)) {
+      return new Response(buf, {
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': `public, max-age=${CACHE_TTL.immutable.kv}, immutable`,
+        },
+      });
+    }
   }
 
   // R2 miss — fetch from GW2 CDN and populate cache
@@ -73,17 +75,26 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
 
   const buf = await upstream.arrayBuffer();
+  if (!isPngBuffer(buf)) {
+    return Response.json({ error: 'Upstream returned invalid PNG texture' }, { status: 502 });
+  }
 
   // Write to R2 without blocking the response. Must go through ctx.waitUntil rather than a floating
   // promise — the runtime may cancel outstanding work once the response returns, so a bare `void`
   // call can lose the write.
   ctx.waitUntil(
-    // eslint-disable-next-line unicorn/prefer-spread -- buf is an ArrayBuffer, not an array; slice(0) makes a real defensive copy since buf is also used below.
-    env.EMBLEM_ASSETS.put(r2Key, buf.slice(0), {
-      customMetadata: {
-        expiresAt: Temporal.Now.instant().add({ seconds: CACHE_TTL.immutable.kv }).toString(),
-      },
-    }),
+    (async () => {
+      try {
+        // eslint-disable-next-line unicorn/prefer-spread -- buf is an ArrayBuffer, not an array; slice(0) makes a real defensive copy since buf is also used below.
+        await env.EMBLEM_ASSETS.put(r2Key, buf.slice(0), {
+          customMetadata: {
+            expiresAt: Temporal.Now.instant().add({ seconds: CACHE_TTL.immutable.kv }).toString(),
+          },
+        });
+      } catch (writeError) {
+        console.warn(`texture proxy write [${r2Key}] failed:`, writeError);
+      }
+    })(),
   );
 
   return new Response(buf, {

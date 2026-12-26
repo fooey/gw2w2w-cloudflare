@@ -44,7 +44,8 @@ GW2-proxied resource schemas in `src/lib/resources/` and `src/lib/types/` use **
 - **Native Workers Cache** caches GET/HEAD responses in front of the Worker (including Service Binding calls) with automatic tiered caching, request collapsing, and per-version isolation
 - **Opt-in `Cache-Control`**: Top-level middleware defaults unannotated responses to `Cache-Control: no-store` (preventing RFC 9111 2h/3m heuristic caching) and ensures `Vary: Origin` is present without mutating immutable responses; SSE streams must emit `Cache-Control: no-store` (`no-cache` is not a bypass)
 - **Patch-cycle tags**: Pass `{ tags: [STATIC_CACHE_TAG] }` to `cachedJson()` on build-invalidated routes so `buildWatcher` purges them via `ctx.cache.purge()`
-- **Request coalescing:** Module-scope `Map` objects (`kvInflight`, `objectInflight`) deduplicate concurrent fetches for the same key
+- **Request coalescing:** `InflightLoads` (`src/lib/resources/inflight.ts`) deduplicates concurrent misses per isolate for KV, R2 object, and texture loads, keeping the starting request alive with `waitUntil` and falling back if that request ends early
+- **Non-fatal cache writes:** Transient KV/R2 `put()` failures are logged and swallowed so freshly fetched data is still returned rather than 500ing
 - **Stale fallback:** On upstream 429, `withObjectCache` returns stale R2 data if available rather than failing
 
 ## Entry Point (`index.ts`)

@@ -2,6 +2,10 @@ import { href, redirect } from 'react-router';
 
 import type { Route } from './+types/guild-search';
 
+export function loader() {
+  return redirect(href('/guilds'));
+}
+
 /**
  * A real form POST target rather than an onSubmit handler, so the search box still works without
  * JS.

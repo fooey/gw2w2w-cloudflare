@@ -1,6 +1,6 @@
-// Minimal stub so `DurableObject` resolves in plain Node/Vitest.
-// Only MatchupPoller.ts imports this at module-evaluation time;
-// none of the smoke-tested routes call into the DO at runtime.
+// Minimal stub so `cloudflare:workers` resolves in plain Node/Vitest.
+// MatchupPoller.ts imports `DurableObject` at module-evaluation time (none of the smoke-tested
+// routes call into the DO at runtime); lib/resources/inflight.ts imports `waitUntil`.
 export class DurableObject<Env = unknown> {
   protected ctx: DurableObjectState;
   protected env: Env;
@@ -11,6 +11,11 @@ export class DurableObject<Env = unknown> {
   }
 }
 export class WorkerEntrypoint {}
+
+/** No request context to extend in Node; tests that care pass their own keep-alive. */
+export function waitUntil(_promise: Promise<unknown>): void {
+  // Intentionally empty.
+}
 
 interface DurableObjectStorage {
   getAlarm: () => Promise<number | null | undefined>;

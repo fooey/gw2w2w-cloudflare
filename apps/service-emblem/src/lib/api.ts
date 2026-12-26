@@ -121,7 +121,12 @@ async function fetchLayerTextures(
     throw error;
   }
 
-  return Promise.all(indices.map(async (i) => getTextureArrayBuffer(def.layers[i] ?? null, objectStore)));
+  try {
+    return await Promise.all(indices.map(async (i) => getTextureArrayBuffer(def.layers[i] ?? null, objectStore)));
+  } catch (error) {
+    console.error(`Failed to load ${layer} emblem ${emblemId.toString()} textures:`, error);
+    throw new HttpError(502, 'Failed to load emblem texture');
+  }
 }
 
 async function renderEmblemImage(
