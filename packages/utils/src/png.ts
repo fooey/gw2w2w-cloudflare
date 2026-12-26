@@ -20,7 +20,7 @@ const DEFAULT_MAX_PNG_BYTES = 1024 * 1024;
 // eslint-disable-next-line typescript/prefer-readonly-parameter-types -- ArrayBuffer and Uint8Array have no readonly variant in TypeScript; input is only read.
 export function isPngBuffer(input: ArrayBuffer | Uint8Array, maxBytes = DEFAULT_MAX_PNG_BYTES): boolean {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (bytes.byteLength < MIN_PNG_BYTES || bytes.byteLength > maxBytes) return false;
+  if (!Number.isFinite(maxBytes) || bytes.byteLength < MIN_PNG_BYTES || bytes.byteLength > maxBytes) return false;
 
   for (let i = 0; i < PNG_HEADER.length; i++) {
     if (bytes[i] !== PNG_HEADER[i]) return false;

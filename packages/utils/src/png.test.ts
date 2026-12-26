@@ -42,5 +42,7 @@ describe('isPngBuffer', () => {
     expect(isPngBuffer(oversized)).toBe(false);
     expect(isPngBuffer(VALID_PNG, VALID_PNG.byteLength - 1)).toBe(false);
     expect(isPngBuffer(VALID_PNG, VALID_PNG.byteLength)).toBe(true);
+    expect(isPngBuffer(VALID_PNG, Number.NaN)).toBe(false);
+    expect(isPngBuffer(VALID_PNG, Number.POSITIVE_INFINITY)).toBe(false);
   });
 });
