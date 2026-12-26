@@ -29,11 +29,29 @@ describe('service-emblem smoke tests', () => {
 
   it('percent-encodes non-ASCII guild names in legacy /guilds/* and /short/:guildId redirects', async () => {
     const guildsRes = await app.request('/guilds/einh%C3%A4rjar/256.svg');
+    const bareGuildRes = await app.request('/guilds/einh%C3%A4rjar');
     const shortRes = await app.request('/short/valkyrja-s%C3%B6ngur');
 
     expect(guildsRes.status).toBe(308);
     expect(guildsRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/einh%C3%A4rjar');
+    expect(bareGuildRes.status).toBe(308);
+    expect(bareGuildRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/einh%C3%A4rjar');
     expect(shortRes.status).toBe(308);
     expect(shortRes.headers.get('location')).toBe('/valkyrja-s%C3%B6ngur');
+  });
+
+  it('does not double-encode % or reserved URI characters in legacy /guilds/* redirects', async () => {
+    const hashRes = await app.request('/guilds/Foo%20Bar%231/256.svg');
+    const percentRes = await app.request('/guilds/100%25%20Pure/256.svg');
+    const slashRes = await app.request('/guilds/Foo%2FBar/256.svg');
+    const emptyRes = await app.request('/guilds/');
+
+    expect(hashRes.status).toBe(308);
+    expect(hashRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/Foo%20Bar%231');
+    expect(percentRes.status).toBe(308);
+    expect(percentRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/100%25%20Pure');
+    expect(slashRes.status).toBe(308);
+    expect(slashRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/Foo%2FBar');
+    expect(emptyRes.status).toBe(404);
   });
 });

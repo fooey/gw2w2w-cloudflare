@@ -65,8 +65,8 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
     c.header('Cache-Control', DAILY_CACHE_CONTROL);
     return c.redirect('/97C007DC-87D5-E311-9621-AC162DAE8ACD', 302);
   })
-  .get('/guilds/*', (c) => {
-    const [guildId = ''] = c.req.path.replace(/^\/guilds\//u, '').split('/');
+  .get('/guilds/:guildId/*', (c) => {
+    const { guildId } = c.req.param();
     c.header('Cache-Control', DAILY_CACHE_CONTROL);
     return c.redirect(`https://emblem.gw2w2w.com/${encodeURIComponent(guildId)}`, 308);
   })
