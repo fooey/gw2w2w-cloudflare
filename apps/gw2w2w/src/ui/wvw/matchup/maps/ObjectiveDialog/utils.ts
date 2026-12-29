@@ -1,5 +1,7 @@
 import { isNil } from '@repo/utils';
 
+import { formatTimeAgo } from '#lib/utils/time';
+
 export const TIER_ROMAN: Record<number, string> = { 1: 'I', 2: 'II', 3: 'III' };
 
 export const TIER_CLASS: Record<number, string> = {
@@ -28,13 +30,7 @@ export function getEtaDisplay(
 
 export function formatRelative(isoString: string, now: Temporal.Instant | null | undefined): string {
   if (!now) return '';
-  const diffSecs = Math.floor(Temporal.Instant.from(isoString).until(now).total('seconds'));
-  const mins = Math.floor(diffSecs / 60);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins.toString()}m ago`;
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  return rem > 0 ? `${hours.toString()}h ${rem.toString()}m ago` : `${hours.toString()}h ago`;
+  return formatTimeAgo(isoString, now);
 }
 
 export function formatLocalized(isoString: string): string {
