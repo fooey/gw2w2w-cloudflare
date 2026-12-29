@@ -222,6 +222,12 @@ export async function handleGuildRefreshRequest(
   try {
     const rateLimit = await env.GUILD_REFRESH_LIMITER.limit({ key: `guild-refresh:${clientIp}` });
     if (!rateLimit.success) {
+      console.warn({
+        event: 'guild_refresh_rate_limited',
+        guildId,
+        ip: clientIp,
+        message: `[guild-refresh] rate_limited guildId=${guildId} ip=${clientIp}`,
+      });
       return {
         status: 429,
         body: {

@@ -147,6 +147,7 @@ describe('handleGuildRefreshRequest', () => {
   });
 
   it('enforces the per-IP rate limit with 429 before reading KV or calling RPCs', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
     const { env, limit, kvGet, apiPurgeGuild, emblemPurgeGuild } = makeEnv({ rateLimitSuccess: false });
     const req = makePostRequest(`/guilds/${GUILD_ID}`, { ip: '198.51.100.42' });
 
@@ -155,12 +156,19 @@ describe('handleGuildRefreshRequest', () => {
     expect(res.status).toBe(429);
     expect(res.body).toMatchObject({ ok: false, reason: 'rate_limited' });
     expect(limit).toHaveBeenCalledWith({ key: 'guild-refresh:198.51.100.42' });
+    expect(warnSpy).toHaveBeenCalledWith({
+      event: 'guild_refresh_rate_limited',
+      guildId: GUILD_ID,
+      ip: '198.51.100.42',
+      message: `[guild-refresh] rate_limited guildId=${GUILD_ID} ip=198.51.100.42`,
+    });
     expect(kvGet).not.toHaveBeenCalled();
     expect(apiPurgeGuild).not.toHaveBeenCalled();
     expect(emblemPurgeGuild).not.toHaveBeenCalled();
   });
 
   it('enforces the 5-minute per-guild KV cooldown with 429', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
     const cooldownUntil = Date.now() + 120_000;
     const { env, apiPurgeGuild, emblemPurgeGuild } = makeEnv({ existingCooldown: String(cooldownUntil) });
     const req = makePostRequest(`/guilds/${GUILD_ID}`);
@@ -169,6 +177,7 @@ describe('handleGuildRefreshRequest', () => {
 
     expect(res.status).toBe(429);
     expect(res.body).toMatchObject({ ok: false, reason: 'cooldown', cooldownUntil });
+    expect(warnSpy).not.toHaveBeenCalled();
     expect(apiPurgeGuild).not.toHaveBeenCalled();
     expect(emblemPurgeGuild).not.toHaveBeenCalled();
   });
