@@ -150,4 +150,60 @@ describe('checkGw2Health', () => {
       deltaMs: null,
     });
   });
+
+  it('logs status=null and ERR in message when a probe fetch throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
+    const env = createEnv();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockResolvedValueOnce(new Response('', { status: 200 })),
+    );
+
+    await checkGw2Health(env as never);
+
+    const [warnPayload] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(warnPayload).toMatchObject({
+      event: 'gw2_health_check',
+      directOk: false,
+      directStatus: null,
+      proxyOk: true,
+      proxyStatus: 200,
+      deltaMs: null,
+    });
+    expect(warnPayload.message).toContain('direct=ERR');
+  });
+
+  it('preserves healthy probe telemetry and does not call KV put when KV delete throws', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockReturnValue();
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
+    const env = createEnv();
+    env.EMBLEM_ENGINE_GUILD_LOOKUP.delete.mockRejectedValueOnce(new Error('kv unavailable'));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 200 })));
+
+    await checkGw2Health(env as never);
+
+    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.put).not.toHaveBeenCalled();
+
+    const [kvWarn] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(kvWarn).toMatchObject({
+      event: 'gw2_health_check_kv_error',
+      kvKey: GW2_DIRECT_UNHEALTHY_KV_KEY,
+      ok: true,
+    });
+
+    const [okPayload] = infoSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(okPayload).toMatchObject({
+      event: 'gw2_health_check',
+      directOk: true,
+      directStatus: 200,
+      proxyOk: true,
+      proxyStatus: 200,
+    });
+  });
 });

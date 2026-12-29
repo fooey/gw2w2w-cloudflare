@@ -23,21 +23,65 @@ function sanitizePath(path: string): string {
   return queryIndex === -1 ? path : path.slice(0, queryIndex);
 }
 
-function recordLocalDirectFailure(
-  path: string,
-  directMs: number,
-  detail: { reason: '429'; status: 429 } | { reason: 'error'; errorName: string },
-): void {
-  localDirectUnhealthyUntil = Date.now() + LOCAL_DIRECT_COOLDOWN_MS;
+type DirectFailureDetail = { reason: '429'; status: 429 } | { reason: 'error'; errorName: string };
+
+interface DirectFailure {
+  directMs: number;
+  detail: DirectFailureDetail;
+}
+
+function logDirectFallback(path: string, failure: DirectFailure, proxyStatus: number): void {
   const cleanPath = sanitizePath(path);
-  const label = detail.reason === '429' ? '429' : detail.errorName;
+  const label = failure.detail.reason === '429' ? '429' : failure.detail.errorName;
   console.warn({
     event: 'gw2_direct_fallback',
-    ...detail,
+    ...failure.detail,
+    proxyStatus,
     path: cleanPath,
-    directMs,
-    message: `[gw2Fetch] direct fallback (${label}) path=${cleanPath} directMs=${directMs}`,
+    directMs: failure.directMs,
+    message: `[gw2Fetch] direct fallback (${label}) path=${cleanPath} directMs=${failure.directMs} proxyStatus=${proxyStatus}`,
   });
+}
+
+type DirectAttempt =
+  | { kind: 'ok'; response: Response }
+  | { kind: 'fallback'; response: Response | null; failure: DirectFailure };
+
+async function attemptDirectFetch(
+  env: CloudflareEnv,
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<DirectAttempt> {
+  const directUrl = new URL(`${env.GW2_API_BASE}${path}`);
+  // Strip X-Proxy-Key unconditionally, regardless of what a caller's init happens to
+  // contain — ArenaNet must never see it, and this shouldn't depend on every caller
+  // remembering not to include it.
+  const directHeaders = new Headers(init.headers);
+  directHeaders.delete('X-Proxy-Key');
+  const directStart = Date.now();
+  try {
+    const response = await fetch(directUrl, {
+      ...init,
+      headers: directHeaders,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status !== 429) return { kind: 'ok', response };
+    return {
+      kind: 'fallback',
+      response,
+      failure: { directMs: Math.max(0, Date.now() - directStart), detail: { reason: '429', status: 429 } },
+    };
+  } catch (directError) {
+    // Direct connection failed outright (network error, timeout, etc.) — fall through to the
+    // proxy the same as a 429; the per-isolate cooldown opens only if the proxy handles it.
+    const errorName = directError instanceof Error ? directError.name : 'UnknownError';
+    return {
+      kind: 'fallback',
+      response: null,
+      failure: { directMs: Math.max(0, Date.now() - directStart), detail: { reason: 'error', errorName } },
+    };
+  }
 }
 
 async function isMarkedHealthy(env: CloudflareEnv, kvKey: string): Promise<boolean> {
@@ -99,36 +143,20 @@ export async function gw2Fetch(
   const directHealthy =
     localDirectUnhealthyUntil <= Date.now() && (await isMarkedHealthy(env, GW2_DIRECT_UNHEALTHY_KV_KEY));
   let directResponse: Response | null = null;
+  let directFailure: DirectFailure | null = null;
 
   if (directHealthy) {
-    const directUrl = new URL(`${env.GW2_API_BASE}${path}`);
-    // Strip X-Proxy-Key unconditionally, regardless of what a caller's init happens to
-    // contain — ArenaNet must never see it, and this shouldn't depend on every caller
-    // remembering not to include it.
-    const directHeaders = new Headers(init.headers);
-    directHeaders.delete('X-Proxy-Key');
-    const directStart = Date.now();
-    try {
-      directResponse = await fetch(directUrl, {
-        ...init,
-        headers: directHeaders,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (directResponse.status !== 429) return directResponse;
-      recordLocalDirectFailure(path, Math.max(0, Date.now() - directStart), { reason: '429', status: 429 });
-    } catch (directError) {
-      // Direct connection failed outright (network error, timeout, etc.) — open the local
-      // circuit breaker and fall through to the proxy the same as a 429.
-      const errorName = directError instanceof Error ? directError.name : 'UnknownError';
-      recordLocalDirectFailure(path, Math.max(0, Date.now() - directStart), { reason: 'error', errorName });
-    }
+    const attempt = await attemptDirectFetch(env, path, init, timeoutMs);
+    if (attempt.kind === 'ok') return attempt.response;
+    directResponse = attempt.response;
+    directFailure = attempt.failure;
   }
 
   // Direct already gave us a real, recognized 429 (Retry-After, GW2RateLimitError handling
-  // downstream). If the proxy is also known-unhealthy, attempting it is unlikely to produce
-  // anything better — skip straight to preserving the 429 we already have.
-  const proxyHealthy = await isMarkedHealthy(env, GW2_PROXY_UNHEALTHY_KV_KEY);
-  if (directResponse?.status === 429 && !proxyHealthy) {
+  // downstream). Only read proxy health in that branch so bypassed calls during cooldown don't
+  // waste a KV lookup; if the proxy is also known-unhealthy, preserve direct's 429 without
+  // opening the per-isolate direct cooldown.
+  if (directResponse?.status === 429 && !(await isMarkedHealthy(env, GW2_PROXY_UNHEALTHY_KV_KEY))) {
     return directResponse;
   }
 
@@ -149,6 +177,15 @@ export async function gw2Fetch(
     // else from the proxy is strictly worse than the 429 we're about to discard.
     if (directResponse && !proxyResponse.ok && proxyResponse.status !== 429) {
       return directResponse;
+    }
+    if (directFailure !== null) {
+      // Only lock this isolate onto the proxy for 60s when the proxy actually returned a
+      // usable upstream response (2xx or 404). Leaving the cooldown closed on proxy 429/5xx
+      // preserves direct-429 fallback and lets whichever path recovers first win.
+      if (proxyResponse.ok || proxyResponse.status === 404) {
+        localDirectUnhealthyUntil = Date.now() + LOCAL_DIRECT_COOLDOWN_MS;
+      }
+      logDirectFallback(path, directFailure, proxyResponse.status);
     }
     return proxyResponse;
   } catch (proxyError) {

@@ -15,6 +15,24 @@ interface ProbeResult {
   durationMs: number;
 }
 
+async function updateHealthKey(env: CloudflareEnv, kvKey: string, ok: boolean): Promise<void> {
+  try {
+    // Any non-OK response (429, 5xx, network error, etc.) marks the endpoint unhealthy.
+    await (ok
+      ? env.EMBLEM_ENGINE_GUILD_LOOKUP.delete(kvKey)
+      : env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), { expirationTtl: 300 }));
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.warn({
+      event: 'gw2_health_check_kv_error',
+      kvKey,
+      ok,
+      errorName,
+      message: `[gw2HealthCheck] KV update failed (${errorName}) key=${kvKey}`,
+    });
+  }
+}
+
 async function probeEndpoint(
   env: CloudflareEnv,
   url: string,
@@ -22,23 +40,16 @@ async function probeEndpoint(
   kvKey: string,
 ): Promise<ProbeResult> {
   const startMs = Date.now();
+  let result: ProbeResult;
   try {
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS) });
-    const durationMs = Math.max(0, Date.now() - startMs);
-    // Any non-OK response (429, 5xx, or otherwise) means this simple /build request didn't
-    // succeed the way it always should — not just 429 specifically.
-    await (response.ok
-      ? env.EMBLEM_ENGINE_GUILD_LOOKUP.delete(kvKey)
-      : env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), { expirationTtl: 300 }));
-    return { ok: response.ok, status: response.status, durationMs };
+    result = { ok: response.ok, status: response.status, durationMs: Math.max(0, Date.now() - startMs) };
   } catch {
-    const durationMs = Math.max(0, Date.now() - startMs);
-    // Network error, timeout, etc. — treat the same as a 429 for routing purposes.
-    await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), {
-      expirationTtl: 300,
-    });
-    return { ok: false, status: null, durationMs };
+    result = { ok: false, status: null, durationMs: Math.max(0, Date.now() - startMs) };
   }
+
+  await updateHealthKey(env, kvKey, result.ok);
+  return result;
 }
 
 /**

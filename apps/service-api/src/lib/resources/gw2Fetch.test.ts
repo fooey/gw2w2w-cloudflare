@@ -236,11 +236,13 @@ describe('gw2Fetch', () => {
     expect(first.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Second call within 60s skips direct entirely (and skips the KV direct-health read)
+    // Second call within 60s skips direct entirely and makes no KV reads at all
+    env.EMBLEM_ENGINE_GUILD_LOOKUP.get.mockClear();
     const second = await gw2Fetch(env as never, '/build');
 
     expect(second.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.get).not.toHaveBeenCalled();
 
     const [secondUrl] = fetchMock.mock.calls[2] as [URL, RequestInit];
 
@@ -258,16 +260,17 @@ describe('gw2Fetch', () => {
     expect(thirdUrl.toString()).toBe('https://api.guildwars2.com/v2/build');
   });
 
-  it('opens a per-isolate cooldown when direct fetch throws', async () => {
+  it('opens a per-isolate cooldown when direct fetch throws and proxy succeeds', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
     const env = createEnv();
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockRejectedValueOnce(new Error('timeout'))
+      .mockRejectedValueOnce(new TypeError('network timeout'))
       .mockResolvedValueOnce(new Response('proxy-1', { status: 200 }))
       .mockResolvedValueOnce(new Response('proxy-2', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await gw2Fetch(env as never, '/build');
+    await gw2Fetch(env as never, '/build?access_token=secret-key');
     await gw2Fetch(env as never, '/build');
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -275,6 +278,69 @@ describe('gw2Fetch', () => {
     const [thirdUrl] = fetchMock.mock.calls[2] as [URL, RequestInit];
 
     expect(thirdUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
+
+    const [logged] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(JSON.stringify(logged)).not.toContain('access_token');
+    expect(JSON.stringify(logged)).not.toContain('secret-key');
+    expect(logged).toMatchObject({
+      event: 'gw2_direct_fallback',
+      reason: 'error',
+      errorName: 'TypeError',
+      proxyStatus: 200,
+      path: '/build',
+    });
+    expect(logged.directMs).toBeTypeOf('number');
+  });
+
+  it('does not open the per-isolate cooldown when proxy is unhealthy in KV, returns 5xx, or throws', async () => {
+    // 1. Proxy marked unhealthy in KV -> direct 429 is preserved on consecutive calls
+    const unhealthyProxyEnv = createEnv({ proxy: String(Date.now() + 60_000) });
+    const unhealthyProxyFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('rate limited 1', { status: 429 }))
+      .mockResolvedValueOnce(new Response('rate limited 2', { status: 429 }));
+    vi.stubGlobal('fetch', unhealthyProxyFetch);
+
+    const r1 = await gw2Fetch(unhealthyProxyEnv as never, '/build');
+    const r2 = await gw2Fetch(unhealthyProxyEnv as never, '/build');
+
+    expect(r1.status).toBe(429);
+    expect(r2.status).toBe(429);
+    expect(unhealthyProxyFetch).toHaveBeenCalledTimes(2);
+
+    // 2. Proxy returns 502 -> direct 429 is preserved on consecutive calls
+    const env = createEnv();
+    const proxy502Fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('rate limited 1', { status: 429 }))
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
+      .mockResolvedValueOnce(new Response('rate limited 2', { status: 429 }))
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }));
+    vi.stubGlobal('fetch', proxy502Fetch);
+
+    const r3 = await gw2Fetch(env as never, '/build');
+    const r4 = await gw2Fetch(env as never, '/build');
+
+    expect(r3.status).toBe(429);
+    expect(r4.status).toBe(429);
+    expect(proxy502Fetch).toHaveBeenCalledTimes(4);
+
+    // 3. Proxy throws -> direct 429 is preserved on consecutive calls
+    const proxyThrowFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('rate limited 1', { status: 429 }))
+      .mockRejectedValueOnce(new Error('proxy down'))
+      .mockResolvedValueOnce(new Response('rate limited 2', { status: 429 }))
+      .mockRejectedValueOnce(new Error('proxy down'));
+    vi.stubGlobal('fetch', proxyThrowFetch);
+
+    const r5 = await gw2Fetch(env as never, '/build');
+    const r6 = await gw2Fetch(env as never, '/build');
+
+    expect(r5.status).toBe(429);
+    expect(r6.status).toBe(429);
+    expect(proxyThrowFetch).toHaveBeenCalledTimes(4);
   });
 
   it('logs a structured warning with query params stripped when falling back on direct 429', async () => {
@@ -290,10 +356,13 @@ describe('gw2Fetch', () => {
 
     const [logged] = warnSpy.mock.calls[0] as [Record<string, unknown>];
 
+    expect(JSON.stringify(logged)).not.toContain('access_token');
+    expect(JSON.stringify(logged)).not.toContain('secret-key');
     expect(logged).toMatchObject({
       event: 'gw2_direct_fallback',
       reason: '429',
       status: 429,
+      proxyStatus: 200,
       path: '/wvw/matches',
     });
     expect(logged.directMs).toBeTypeOf('number');
