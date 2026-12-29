@@ -9,25 +9,47 @@ const HEALTH_CHECK_PATH = '/build';
 const UNHEALTHY_COOLDOWN_MS = 90_000;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 
+interface ProbeResult {
+  ok: boolean;
+  status: number | null;
+  durationMs: number;
+}
+
+async function updateHealthKey(env: CloudflareEnv, kvKey: string, ok: boolean): Promise<void> {
+  try {
+    // Any non-OK response (429, 5xx, network error, etc.) marks the endpoint unhealthy.
+    await (ok
+      ? env.EMBLEM_ENGINE_GUILD_LOOKUP.delete(kvKey)
+      : env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), { expirationTtl: 300 }));
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.warn({
+      event: 'gw2_health_check_kv_error',
+      kvKey,
+      ok,
+      errorName,
+      message: `[gw2HealthCheck] KV update failed (${errorName}) key=${kvKey}`,
+    });
+  }
+}
+
 async function probeEndpoint(
   env: CloudflareEnv,
   url: string,
   headers: Record<string, string>,
   kvKey: string,
-): Promise<void> {
+): Promise<ProbeResult> {
+  const startMs = Date.now();
+  let result: ProbeResult;
   try {
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS) });
-    // Any non-OK response (429, 5xx, or otherwise) means this simple /build request didn't
-    // succeed the way it always should — not just 429 specifically.
-    await (response.ok
-      ? env.EMBLEM_ENGINE_GUILD_LOOKUP.delete(kvKey)
-      : env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), { expirationTtl: 300 }));
+    result = { ok: response.ok, status: response.status, durationMs: Math.max(0, Date.now() - startMs) };
   } catch {
-    // Network error, timeout, etc. — treat the same as a 429 for routing purposes.
-    await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(kvKey, String(Date.now() + UNHEALTHY_COOLDOWN_MS), {
-      expirationTtl: 300,
-    });
+    result = { ok: false, status: null, durationMs: Math.max(0, Date.now() - startMs) };
   }
+
+  await updateHealthKey(env, kvKey, result.ok);
+  return result;
 }
 
 /**
@@ -42,7 +64,7 @@ export async function checkGw2Health(env: CloudflareEnv): Promise<void> {
     proxyHeaders['X-Proxy-Key'] = env.GW2_PROXY_SHARED_KEY;
   }
 
-  await Promise.all([
+  const [direct, proxy] = await Promise.all([
     probeEndpoint(
       env,
       `${env.GW2_API_BASE}${HEALTH_CHECK_PATH}`,
@@ -51,4 +73,23 @@ export async function checkGw2Health(env: CloudflareEnv): Promise<void> {
     ),
     probeEndpoint(env, `${env.GW2_PROXY_BASE}${HEALTH_CHECK_PATH}`, proxyHeaders, GW2_PROXY_UNHEALTHY_KV_KEY),
   ]);
+
+  const deltaMs = direct.ok && proxy.ok ? proxy.durationMs - direct.durationMs : null;
+  const payload = {
+    event: 'gw2_health_check',
+    directOk: direct.ok,
+    directStatus: direct.status,
+    directMs: direct.durationMs,
+    proxyOk: proxy.ok,
+    proxyStatus: proxy.status,
+    proxyMs: proxy.durationMs,
+    deltaMs,
+    message: `[gw2HealthCheck] direct=${direct.status ?? 'ERR'} (${direct.durationMs}ms) proxy=${proxy.status ?? 'ERR'} (${proxy.durationMs}ms)${deltaMs === null ? '' : ` delta=${deltaMs}ms`}`,
+  };
+
+  if (!direct.ok || !proxy.ok) {
+    console.warn(payload);
+  } else {
+    console.info(payload);
+  }
 }
