@@ -74,11 +74,10 @@ request → Cloudflare edge
 
 That short-circuit is load-bearing rather than trivia: `/favicon.ico` is only reachable as a route because no `public/favicon.ico` exists. Adding that file would silently shadow the route.
 
-**Render.** `workers/app.ts` does three things and then gets out of the way:
+**Render.** `workers/app.ts` does two things and then gets out of the way:
 
-1. Installs the `Temporal` polyfill (absent from workerd) before any route module loads
-2. Puts `env` and `ctx` into a `RouterContextProvider`
-3. Hands the request to React Router's `createRequestHandler`
+1. Fast-rejects scanner/asset 404 probes, then puts `env` and `ctx` into a `RouterContextProvider`
+2. Hands the request to React Router's `createRequestHandler`
 
 React Router matches against `src/routes.ts`, runs the matched `loader` server-side inside workerd, renders to HTML, and responds. Because loaders run there, `SERVICE_API` is a direct Worker-to-Worker call — the browser never talks to `api.gw2w2w.com`.
 
@@ -107,13 +106,14 @@ export async function loader({ context }: Route.LoaderArgs) {
 
 ### Cloudflare Bindings
 
-| Binding                      | Type    | Purpose                             |
-| ---------------------------- | ------- | ----------------------------------- |
-| `SERVICE_API`                | Service | Bound to `service-api` Worker       |
-| `SERVICE_EMBLEM`             | Service | Bound to `service-emblem` Worker    |
-| `WORKER_SELF_REFERENCE`      | Service | Self-reference for internal routing |
-| `EMBLEM_ASSETS`              | R2      | Cached GW2 render textures          |
-| `EMBLEM_ENGINE_GUILD_LOOKUP` | KV      | Guild emblem spec cache             |
+| Binding                      | Type       | Purpose                                                               |
+| ---------------------------- | ---------- | --------------------------------------------------------------------- |
+| `SERVICE_API`                | Service    | Bound to `service-api` Worker (REST + private `purgeGuild` RPC)       |
+| `SERVICE_EMBLEM`             | Service    | Bound to `service-emblem` Worker (emblems + private `purgeGuild` RPC) |
+| `WORKER_SELF_REFERENCE`      | Service    | Self-reference for internal routing                                   |
+| `EMBLEM_ASSETS`              | R2         | Shared GW2 render textures cache (`/api/texture`)                     |
+| `EMBLEM_ENGINE_GUILD_LOOKUP` | KV         | Per-guild refresh cooldowns (`refresh-cooldown:<uuid>`, 5-minute TTL) |
+| `GUILD_REFRESH_LIMITER`      | Rate Limit | Per-IP rate limit (5 req / 60s) scoped to `POST /guilds/:guildId`     |
 
 Static assets are served from the Vite client build (`.cloudflare/output/v1/workers/default/assets`), which the Cloudflare Vite plugin wires up as the Worker's assets — no config entry needed.
 

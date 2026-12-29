@@ -12,9 +12,15 @@ interface GuildEmblemGridProps {
   guildId: string;
   title?: React.ReactNode;
   linkHref?: string;
+  cacheBuster?: number | undefined;
 }
 
-export function GuildEmblemGrid({ guildId, title = 'Example Guild Emblems', linkHref }: GuildEmblemGridProps) {
+export function GuildEmblemGrid({
+  guildId,
+  title = 'Example Guild Emblems',
+  linkHref,
+  cacheBuster,
+}: GuildEmblemGridProps) {
   const size = useUserPrefs((s) => s.emblemSize);
   const setEmblemSize = useUserPrefs((s) => s.setEmblemSize);
 
@@ -41,12 +47,12 @@ export function GuildEmblemGrid({ guildId, title = 'Example Guild Emblems', link
         {emblemBackgroundClasses.map((backgroundClass) => (
           <li key={backgroundClass}>
             <Link
-              href={linkHref ?? getEmblemSrc(guildId, size)}
+              href={linkHref ?? getEmblemSrc(guildId, size, cacheBuster)}
               className={clsx(backgroundClass, 'inline-flex rounded-xl p-4')}
             >
               <img
                 loading="lazy"
-                src={getEmblemSrc(guildId, size)}
+                src={getEmblemSrc(guildId, size, cacheBuster)}
                 alt="Guild Emblem"
                 width={size}
                 height={size}

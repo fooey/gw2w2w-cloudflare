@@ -1,5 +1,3 @@
-import { Temporal } from '@js-temporal/polyfill';
-
 import { isNonEmptyString, withJitter } from '@repo/utils';
 
 import type { CacheProviders } from '#lib/resources/index';
@@ -13,13 +11,49 @@ import { InflightLoads } from './inflight';
 // share one in-flight Promise via InflightLoads (which extends the starting
 // request's lifetime with waitUntil and recovers if that request ends early).
 const kvInflight = new InflightLoads<unknown>();
-const objectInflight = new InflightLoads<unknown>();
+const objectInflight = new InflightLoads<ObjectCacheResult<unknown>>();
+
+// Minimum Cloudflare KV TTL (60s) used when caching negative (`null`) lookups so newly created
+// or renamed entities aren't stuck returning 404 for 24 hours.
+const NEGATIVE_KV_TTL_SECONDS = 60;
 
 export interface CacheConfig {
   /** TTL for successful cache entries (seconds) */
   ttl?: number;
   /** Enable/disable cache logging for this operation */
   enableLogging?: boolean;
+}
+
+export interface ObjectCacheMeta {
+  readonly cachedAt: string | null;
+  readonly expiresAt: string | null;
+  readonly stale: boolean;
+}
+
+export interface ObjectCacheResult<T> {
+  readonly data: T;
+  readonly meta: ObjectCacheMeta;
+}
+
+export function invalidateKvCacheInflight(keys: readonly string[]): void {
+  for (const key of keys) {
+    kvInflight.invalidate(key);
+  }
+}
+
+export function invalidateObjectCacheInflight(keys: readonly string[]): void {
+  for (const key of keys) {
+    objectInflight.invalidate(key);
+  }
+}
+
+function parseInstant(value: string | undefined): Temporal.Instant | null {
+  if (!isNonEmptyString(value)) return null;
+  try {
+    return Temporal.Instant.from(value);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -65,7 +99,7 @@ export async function withKvCache<T>(
   // 2. Fetch from API — coalesce concurrent misses so only one call goes upstream.
   const result = await kvInflight.run(
     key,
-    async () => {
+    async (isStale) => {
       try {
         const freshData = await apiCall();
 
@@ -73,13 +107,16 @@ export async function withKvCache<T>(
           console.info(`kv fetch [${key}] → ok`);
         }
 
-        // 3. Store in cache (non-fatal: a transient KV write error shouldn't fail a valid fetch)
-        try {
-          await kvStore.put(key, JSON.stringify(freshData), {
-            expirationTtl: withJitter(ttl),
-          });
-        } catch (writeError) {
-          console.warn(`kv write [${key}] failed (serving fresh data anyway):`, writeError);
+        // 3. Store in cache unless this in-flight load was invalidated by a purge (non-fatal on KV error)
+        if (!isStale()) {
+          const expirationTtl = freshData === null ? NEGATIVE_KV_TTL_SECONDS : withJitter(ttl);
+          try {
+            await kvStore.put(key, JSON.stringify(freshData), {
+              expirationTtl,
+            });
+          } catch (writeError) {
+            console.warn(`kv write [${key}] failed (serving fresh data anyway):`, writeError);
+          }
         }
 
         return freshData;
@@ -106,6 +143,104 @@ export async function withKvCache<T>(
 }
 
 /**
+ * Generic cache wrapper for Object store pattern, returning both the value and its cache timestamps.
+ */
+export async function withObjectCacheWithMeta<T>(
+  objectKey: string,
+  apiCall: (isStale: () => boolean) => Promise<T>,
+  cacheProviders: CacheProviders,
+  config: CacheConfig = {},
+): Promise<ObjectCacheResult<T>> {
+  const { objectStore } = cacheProviders;
+  const { ttl = CACHE_TTL.patch.kv, enableLogging = getEnableCacheLogging() } = config;
+
+  // 1. Check cache with expiration
+  let cachedResult: ObjectCacheResult<T> | null = null;
+  let staleResult: ObjectCacheResult<T> | null = null;
+  const object = await objectStore.get(objectKey);
+
+  if (object === null) {
+    if (enableLogging) {
+      console.info(`object MISS for ${objectKey}`);
+    }
+  } else {
+    const rawExpiresAt = object.customMetadata?.expiresAt;
+    const expiresInstant = parseInstant(rawExpiresAt);
+    const cachedAt = object.uploaded instanceof Date ? object.uploaded.toISOString() : null;
+    if (expiresInstant !== null && Temporal.Instant.compare(expiresInstant, Temporal.Now.instant()) > 0) {
+      if (enableLogging) {
+        console.info(`object HIT for ${objectKey}`);
+      }
+      cachedResult = {
+        data: await object.json<T>(),
+        meta: { cachedAt, expiresAt: expiresInstant.toString(), stale: false },
+      };
+    } else {
+      if (enableLogging) {
+        console.info(`object STALE for ${objectKey}`);
+      }
+      // Retain stale data as fallback in case the API is rate-limited.
+      staleResult = {
+        data: await object.json<T>(),
+        meta: { cachedAt, expiresAt: expiresInstant?.toString() ?? null, stale: true },
+      };
+    }
+  }
+
+  // 2. Fetch fresh data if cache miss or stale — coalesce concurrent misses.
+  if (cachedResult === null) {
+    if (enableLogging) {
+      console.info(`object fetching [${objectKey}]`);
+    }
+
+    const result = await objectInflight.run(
+      objectKey,
+      async (isStale) => {
+        try {
+          const data = await apiCall(isStale);
+          if (enableLogging) {
+            console.info(`object fetch [${objectKey}] → ok`);
+          }
+          const now = Temporal.Now.instant();
+          const expiresAt = now.add({ seconds: withJitter(ttl) }).toString();
+          // 3. Store with expiration metadata unless invalidated by a concurrent purge (non-fatal:
+          //    a transient R2 write error like 10001 should not turn a valid fetch into a 500).
+          if (!isStale()) {
+            try {
+              await objectStore.put(objectKey, JSON.stringify(data), {
+                customMetadata: { expiresAt },
+              });
+            } catch (writeError) {
+              console.warn(`object write [${objectKey}] failed (serving fresh data anyway):`, writeError);
+            }
+          }
+          return { data, meta: { cachedAt: now.toString(), expiresAt, stale: false } };
+        } catch (error) {
+          if (error instanceof GW2RateLimitError && staleResult !== null) {
+            // Serve stale data rather than letting the request fail.
+            console.warn(`object fetch [${objectKey}] → 429: serving stale data`);
+            return staleResult;
+          }
+          if (enableLogging) {
+            console.warn(`object fetch [${objectKey}] → error:`, error);
+          }
+          throw error;
+        }
+      },
+      () => {
+        if (enableLogging) console.info(`object coalesced [${objectKey}]`);
+      },
+    );
+
+    // In-flight promises are keyed the same as the cache itself, so this always resolves to ObjectCacheResult<T>.
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion
+    cachedResult = result as ObjectCacheResult<T>;
+  }
+
+  return cachedResult;
+}
+
+/**
  * Generic cache wrapper for Object store pattern (collections in single file)
  *
  * @param objectKey - Object storage key (filename)
@@ -120,88 +255,8 @@ export async function withObjectCache<T>(
   cacheProviders: CacheProviders,
   config: CacheConfig = {},
 ): Promise<T> {
-  const { objectStore } = cacheProviders;
-  const { ttl = CACHE_TTL.patch.kv, enableLogging = getEnableCacheLogging() } = config;
-
-  // 1. Check cache with expiration
-  let cachedData: T | null = null;
-  let staleData: T | null = null;
-  const object = await objectStore.get(objectKey);
-
-  if (object === null) {
-    if (enableLogging) {
-      console.info(`object MISS for ${objectKey}`);
-    }
-  } else {
-    const expiresAt = object.customMetadata?.expiresAt;
-    if (
-      isNonEmptyString(expiresAt) &&
-      Temporal.Instant.compare(Temporal.Instant.from(expiresAt), Temporal.Now.instant()) > 0
-    ) {
-      if (enableLogging) {
-        console.info(`object HIT for ${objectKey}`);
-      }
-      cachedData = await object.json<T>();
-    } else {
-      if (enableLogging) {
-        console.info(`object STALE for ${objectKey}`);
-      }
-      // Retain stale data as fallback in case the API is rate-limited.
-      staleData = await object.json<T>();
-    }
-  }
-
-  // 2. Fetch fresh data if cache miss or stale — coalesce concurrent misses.
-  if (cachedData === null) {
-    if (enableLogging) {
-      console.info(`object fetching [${objectKey}]`);
-    }
-
-    const result = await objectInflight.run(
-      objectKey,
-      async () => {
-        try {
-          const data = await apiCall();
-          if (enableLogging) {
-            console.info(`object fetch [${objectKey}] → ok`);
-          }
-          // 3. Store with expiration metadata (non-fatal: a transient R2 write error like 10001
-          //    should not turn a successful upstream fetch into a 500).
-          try {
-            await objectStore.put(objectKey, JSON.stringify(data), {
-              customMetadata: {
-                expiresAt: Temporal.Now.instant()
-                  .add({ seconds: withJitter(ttl) })
-                  .toString(),
-              },
-            });
-          } catch (writeError) {
-            console.warn(`object write [${objectKey}] failed (serving fresh data anyway):`, writeError);
-          }
-          return data;
-        } catch (error) {
-          if (error instanceof GW2RateLimitError && staleData !== null) {
-            // Serve stale data rather than letting the request fail.
-            console.warn(`object fetch [${objectKey}] → 429: serving stale data`);
-            return staleData;
-          }
-          if (enableLogging) {
-            console.warn(`object fetch [${objectKey}] → error:`, error);
-          }
-          throw error;
-        }
-      },
-      () => {
-        if (enableLogging) console.info(`object coalesced [${objectKey}]`);
-      },
-    );
-
-    // In-flight promises are keyed the same as the cache itself, so this always resolves to T.
-    // eslint-disable-next-line typescript/no-unsafe-type-assertion
-    cachedData = result as T;
-  }
-
-  return cachedData;
+  const result = await withObjectCacheWithMeta(objectKey, apiCall, cacheProviders, config);
+  return result.data;
 }
 
 /**

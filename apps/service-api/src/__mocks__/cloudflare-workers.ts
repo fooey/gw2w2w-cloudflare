@@ -10,7 +10,15 @@ export class DurableObject<Env = unknown> {
     this.env = env;
   }
 }
-export class WorkerEntrypoint {}
+export class WorkerEntrypoint<Env = unknown> {
+  protected ctx: ExecutionContext;
+  protected env: Env;
+
+  public constructor(ctx: ExecutionContext, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}
 
 /** No request context to extend in Node; tests that care pass their own keep-alive. */
 export function waitUntil(_promise: Promise<unknown>): void {

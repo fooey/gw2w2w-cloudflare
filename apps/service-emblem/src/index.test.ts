@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import app from './index';
+import { guildCacheTag } from '@repo/utils';
+
+import type { CloudflareEnv } from './index';
+import ServiceEmblemWorker, { app } from './index';
 
 describe('service-emblem smoke tests', () => {
   it('GET /robots.txt returns 200 text/plain with cache headers and Vary: Origin', async () => {
@@ -53,5 +56,21 @@ describe('service-emblem smoke tests', () => {
     expect(slashRes.status).toBe(308);
     expect(slashRes.headers.get('location')).toBe('https://emblem.gw2w2w.com/Foo%2FBar');
     expect(emptyRes.status).toBe(404);
+  });
+
+  it('exposes purgeGuild on ServiceEmblemWorker entrypoint', async () => {
+    vi.spyOn(console, 'info').mockReturnValue();
+    const guildId = '4BBB52AA-D768-4FC6-8EDE-C299F2822F0F';
+    const del = vi.fn<(keys: string | string[]) => Promise<void>>(async () => {});
+    const purge = vi.fn<CacheContext['purge']>(async () => ({ success: true, errors: [] }));
+    const ctx = { cache: { purge, invalidate: purge } } as unknown as ExecutionContext;
+    const env = { EMBLEM_ASSETS: { delete: del } } as unknown as CloudflareEnv;
+    const worker = new ServiceEmblemWorker(ctx, env);
+
+    const result = await worker.purgeGuild(guildId);
+
+    expect(result).toStrictEqual({ purged: true, edgePurged: true });
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(purge).toHaveBeenCalledWith({ tags: [guildCacheTag(guildId)] });
   });
 });

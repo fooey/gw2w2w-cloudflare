@@ -2,13 +2,10 @@ import { isNil } from '@repo/utils';
 
 import { useClockStore } from '#lib/store/useClock';
 import { cn } from '#lib/utils/cn';
+import { formatNarrowDuration } from '#lib/utils/time';
 
 const FLIP_WINDOW_SECONDS = 5 * 60;
 const RI_TIMER = 5 * 60;
-let durationFormatter: Intl.DurationFormat | undefined;
-function getDurationFormatter(): Intl.DurationFormat {
-  return (durationFormatter ??= new Intl.DurationFormat('en', { style: 'narrow' }));
-}
 
 function getFlippedDisplay(isoString: string, now: Temporal.Instant | null): string | null {
   if (now === null) return null;
@@ -35,7 +32,7 @@ export function Timer({ lastFlipped, className }: { lastFlipped: string | undefi
   const isInRI = holdTime < RI_TIMER;
   const timeDisplay = isInRI
     ? getFlippedDisplay(lastFlipped, now)
-    : getDurationFormatter().format(
+    : formatNarrowDuration(
         holdTime < 3600 ? { minutes: Math.floor(holdTime / 60) } : { hours: Math.floor(holdTime / 3600) },
       );
 

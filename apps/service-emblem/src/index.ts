@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { csrf } from 'hono/csrf';
@@ -5,9 +6,11 @@ import { etag } from 'hono/etag';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 
+import type { GuildPurgeResult } from '@repo/utils';
 import { days } from '@repo/service-api/lib/resources/constants';
 import { allowedCsrf, allowedOrigin } from '@repo/utils/routing/security';
 
+import { purgeEmblemCache } from '#lib/emblem-cache';
 import { serviceEmblemRoute } from '#routes/emblem';
 
 export interface ErrorPayload {
@@ -92,8 +95,21 @@ app.onError((err, c) => {
   return c.json({ error: { message: 'Internal Server Error', status: 500 } }, 500);
 });
 
+export { app };
+
 // EXPORT THE APP TYPE (Crucial for RPC)
 export type ServiceEmblemAppType = typeof app;
 
-// Default Export for Cloudflare
-export default app;
+export default class ServiceEmblemWorker extends WorkerEntrypoint<CloudflareEnv> {
+  public override fetch(request: Request): Response | Promise<Response> {
+    return app.fetch(request, this.env, this.ctx);
+  }
+
+  /**
+   * Private Service Binding RPC entrypoint for targeted emblem invalidation.
+   * Bypassed by Workers Cache automatically (only HTTP `fetch` is cached).
+   */
+  public async purgeGuild(guildId: string): Promise<GuildPurgeResult> {
+    return purgeEmblemCache(guildId, this.env.EMBLEM_ASSETS, this.ctx.cache);
+  }
+}

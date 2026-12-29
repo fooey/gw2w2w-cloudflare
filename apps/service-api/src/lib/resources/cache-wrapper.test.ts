@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CacheProviders } from '#lib/resources/index';
 import { GW2RateLimitError } from '#lib/resources/api';
 
-import { withKvCache, withObjectCache } from './cache-wrapper';
+import { invalidateObjectCacheInflight, withKvCache, withObjectCache, withObjectCacheWithMeta } from './cache-wrapper';
 
 function makeProviders(overrides?: {
   kvGet?: () => Promise<string | null>;
@@ -60,6 +60,18 @@ describe('withKvCache', () => {
       'kv write [kv-write-fail] failed (serving fresh data anyway):',
       expect.any(Error),
     );
+  });
+
+  it('uses a short 60s negative TTL when caching null lookups', async () => {
+    const { providers, kvStore } = makeProviders();
+
+    const result = await withKvCache('kv-null-lookup', async () => null, providers, {
+      ttl: 86_400,
+      enableLogging: false,
+    });
+
+    expect(result).toBeNull();
+    expect(kvStore.put).toHaveBeenCalledWith('kv-null-lookup', 'null', { expirationTtl: 60 });
   });
 });
 
@@ -119,5 +131,68 @@ describe('withObjectCache', () => {
     );
 
     expect(result).toStrictEqual({ id: 'stale-copy' });
+  });
+
+  it('marks stale 429 fallbacks with meta.stale=true and recovers from malformed expiresAt metadata', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const expiredAt = new Date(Date.now() - 60_000).toISOString();
+    const staleProviders = makeProviders({
+      objectGet: async () => ({
+        customMetadata: { expiresAt: expiredAt },
+        json: async () => ({ id: 'stale-copy' }),
+      }),
+    });
+
+    const staleRes = await withObjectCacheWithMeta(
+      'obj-stale-meta',
+      async () => {
+        throw new GW2RateLimitError(30_000);
+      },
+      staleProviders.providers,
+      { enableLogging: false },
+    );
+
+    expect(staleRes.data).toStrictEqual({ id: 'stale-copy' });
+    expect(staleRes.meta.stale).toBe(true);
+
+    const malformedProviders = makeProviders({
+      objectGet: async () => ({
+        customMetadata: { expiresAt: 'not-a-date' },
+        json: async () => ({ id: 'bad-meta' }),
+      }),
+    });
+
+    const freshRes = await withObjectCacheWithMeta(
+      'obj-bad-expires',
+      async () => ({ id: 'refetched' }),
+      malformedProviders.providers,
+      { enableLogging: false },
+    );
+
+    expect(freshRes.data).toStrictEqual({ id: 'refetched' });
+    expect(freshRes.meta.stale).toBe(false);
+  });
+
+  it('skips R2 write when an in-flight load is invalidated by a concurrent purge', async () => {
+    const { providers, objectStore } = makeProviders();
+    const apiStarted = Promise.withResolvers<boolean>();
+    const pending = Promise.withResolvers<{ id: string }>();
+
+    const firstCall = withObjectCacheWithMeta(
+      'obj-purged-inflight',
+      async () => {
+        apiStarted.resolve(true);
+        return pending.promise;
+      },
+      providers,
+      { enableLogging: false },
+    );
+
+    await apiStarted.promise;
+    invalidateObjectCacheInflight(['obj-purged-inflight']);
+    pending.resolve({ id: 'pre-purge' });
+
+    await expect(firstCall).resolves.toMatchObject({ data: { id: 'pre-purge' } });
+    expect(objectStore.put).not.toHaveBeenCalled();
   });
 });

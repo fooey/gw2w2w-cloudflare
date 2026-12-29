@@ -48,6 +48,8 @@ This formats all files, then runs all CI checks in order: format (verify) → li
 
 ## Preparing a PR
 
+**Never squash-merge PRs on this repo — preserve full commit history.** Group work into clean, logical commits rather than squashing unrelated changes together, and merge PRs with merge commits or rebase (never `gh pr merge --squash` or GitHub's "Squash and merge").
+
 **`ci:audit` (`pnpm audit`) is deliberately not part of `ci:all`.** It's a different flavor of check than the rest of the pipeline — it hits the npm registry's audit endpoint over the network to check for security advisories, rather than validating anything in this codebase, and can fail on registry/network issues unrelated to your change. Before opening a PR, run it once alongside your final verification pass: `pnpm ci:all` (or `ci:all:quiet`) followed by `pnpm ci:audit`. CI also runs `ci:audit` as its own separate job on every PR, so this isn't your only safety net — it's just a chance to catch new advisories before they show up in review.
 
 ## Deployment
@@ -180,7 +182,7 @@ curl "http://127.0.0.1:8788/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*"
 Both `service-api` and `service-emblem` enable Cloudflare's native **Workers Cache** in their `cloudflare.config.ts`, sitting in front of each Worker with automatic tiered caching, request collapsing, Service Binding caching, and per-version cache partitioning (so deploys never need manual cache version bumps). `gw2w2w` deliberately keeps Workers Cache **off** so static asset requests remain unbilled.
 
 - **Opt-in by default**: Because Workers Cache applies RFC 9111 heuristic freshness (`200` → 2h, `404` → 3m) when `Cache-Control` is omitted, both Workers run a fail-safe middleware that sets `Cache-Control: no-store` on any response lacking an explicit `Cache-Control` header (and SSE streams in `MatchupPoller` explicitly return `Cache-Control: no-store`, since `no-cache` is not a bypass).
-- **Build-tag purging**: `service-api` patch-cycle routes use `cachedJson(..., { tags: [STATIC_CACHE_TAG] })` from `src/lib/http-cache.ts` (`Cache-Tag: gw2-static`), purged via `ctx.cache.purge({ tags: ['gw2-static'] })` when `buildWatcher` detects a new GW2 build ID.
+- **Build-tag and guild-tag purging**: `service-api` patch-cycle routes use `cachedJson(..., { tags: [STATIC_CACHE_TAG] })` from `src/lib/http-cache.ts` (`Cache-Tag: gw2-static`), purged via `ctx.cache.purge({ tags: ['gw2-static'] })` when `buildWatcher` detects a new GW2 build ID. Guild endpoints (`service-api` `/gw2/guild/:guildId` & `/gw2/guild/search`, `service-emblem` `/:guildId`) emit `Cache-Tag: guild-<lowercase-uuid>` (`guildCacheTag` in `@repo/utils`), purged via private `WorkerEntrypoint.purgeGuild(guildId)` Service Binding RPC triggered from `gw2w2w`'s rate-limited `/guilds/:guildId` `POST` action.
 - **Single-host isolation on `service-emblem`**: Workers Cache keys do not include `Host`. `service-emblem` binds only `emblem.gw2w2w.com`; legacy `guilds.gw2w2w.com` redirects are handled by Cloudflare Zone Redirect Rules so two hostnames never share a cached entrypoint.
 
 ### Server-side (R2 key format)
@@ -189,9 +191,9 @@ Both `service-api` and `service-emblem` enable Cloudflare's native **Workers Cac
 - `emblems:<guildId>:<size>` — rendered WebP bytes, 24h TTL. Every cold render writes `:128` (and encodes a requested non-128px size directly from the live composite); subsequent derived-size requests resize from the cached `:128` entry. Derived sizes copy the `:128` entry's expiry
 - `guild:<guildId>` — Guild JSON, 24h TTL
 - `backgrounds.json` / `foregrounds.json` — emblem layer definitions, 24h TTL
-- KV: `guild-name:<name>` → guild ID, 24h TTL
+- KV: `guild-name:<name>` → guild ID, 24h TTL; `refresh-cooldown:<guildId>` → epoch-ms expiry, fixed 5-minute TTL (enforces per-guild Refresh Guild cooldown; excluded from jitter)
 
-All TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
+All cache TTLs use ±10% random jitter to prevent thundering herd on mass expiry.
 
 ### Browser-side (designer)
 

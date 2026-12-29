@@ -1,15 +1,44 @@
+import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { describeRoute, validator, resolver } from 'hono-openapi';
 import { z } from 'zod';
 
-import { isEmpty } from '@repo/utils';
+import { guildCacheTag, isEmpty, validateArenaNetUuid } from '@repo/utils';
 
 import type { CloudflareEnv, ErrorPayload } from '#index';
+import type { ObjectCacheResult } from '#lib/resources/cache-wrapper';
+import type { Guild } from '#lib/types/Guild';
 import { cachedJson, STATIC_CACHE_TAG } from '#lib/http-cache';
 import { CACHE_TTL } from '#lib/resources/constants';
-import { getGuild, searchGuild } from '#lib/resources/guild';
+import { getGuildWithMeta, searchGuild } from '#lib/resources/guild';
 import { getGuildUpgrades, GuildUpgradeSchema } from '#lib/resources/guild/upgrades';
 import { GuildSchema } from '#lib/types/Guild';
+
+function computeGuildHttpTtl(expiresAt: string | null): number {
+  if (expiresAt === null) return CACHE_TTL.user.http;
+  try {
+    const remainingSeconds = Math.floor(
+      Temporal.Now.instant().until(Temporal.Instant.from(expiresAt)).total('seconds'),
+    );
+    return Math.min(CACHE_TTL.user.http, Math.max(1, remainingSeconds));
+  } catch {
+    return CACHE_TTL.user.http;
+  }
+}
+
+function respondWithGuild(c: Context, guildResult: ObjectCacheResult<Guild>) {
+  const { data: guild, meta } = guildResult;
+  if (meta.cachedAt !== null) c.header('X-Cache-Updated', meta.cachedAt);
+  if (meta.expiresAt !== null) c.header('X-Cache-Expires', meta.expiresAt);
+
+  // Never pin a stale 429 fallback in Workers Cache — omit Cache-Control so the fail-safe
+  // middleware marks it `no-store` and subsequent requests recover immediately.
+  if (meta.stale) {
+    return c.json(guild, 200);
+  }
+
+  return cachedJson(c, computeGuildHttpTtl(meta.expiresAt), guild, { tags: [guildCacheTag(guild.id)] });
+}
 
 export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
   .get(
@@ -98,8 +127,8 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      const guild = await getGuild(guildId, c.env);
-      if (!guild) {
+      const guildResult = await getGuildWithMeta(guildId, c.env);
+      if (!guildResult) {
         const payload: ErrorPayload = {
           message: 'Guild Not Found',
           statusCode: 404,
@@ -111,7 +140,7 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
       // Set canonical location header to the direct guild endpoint
       c.header('Content-Location', `/guilds/${guildId}`);
-      return cachedJson(c, CACHE_TTL.user.http, guild);
+      return respondWithGuild(c, guildResult);
     },
   )
   .get(
@@ -126,15 +155,21 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
           content: { 'application/json': { schema: resolver(GuildSchema) } },
           description: 'Guild object',
         },
+        400: { description: 'Invalid guild ID' },
         404: { description: 'Guild not found' },
       },
     }),
-    validator('param', z.object({ guildId: z.string() })),
+    validator(
+      'param',
+      z.object({
+        guildId: z.string().refine(validateArenaNetUuid, 'Invalid guild ID'),
+      }),
+    ),
     async (c) => {
-      const guildId = c.req.param('guildId');
+      const { guildId } = c.req.valid('param');
 
-      const guild = await getGuild(guildId, c.env);
-      if (!guild) {
+      const guildResult = await getGuildWithMeta(guildId, c.env);
+      if (!guildResult) {
         const payload: ErrorPayload = {
           message: 'Guild Not Found',
           statusCode: 404,
@@ -144,6 +179,6 @@ export const apiGuildRoute = new Hono<{ Bindings: CloudflareEnv }>()
         return c.json(payload, 404);
       }
 
-      return cachedJson(c, CACHE_TTL.user.http, guild);
+      return respondWithGuild(c, guildResult);
     },
   );

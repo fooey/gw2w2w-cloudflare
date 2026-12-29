@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
+import { guildCacheTag } from '@repo/utils';
 
 import type { CachedEmblem, EmblemStore } from '#lib/emblem-cache';
 import { getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
@@ -27,13 +28,14 @@ const BASE_EXPIRY = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 /** An R2 bucket holding `entries`, recording writes. */
 function makeStore(entries: Record<string, CachedEmblem>) {
   const put = vi.fn<EmblemStore['put']>(async () => null);
+  const del = vi.fn<EmblemStore['delete']>(async () => {});
   const get = vi.fn<EmblemStore['get']>(async (key) => {
     const entry = entries[key];
     return entry
       ? { customMetadata: { expiresAt: entry.expiresAt }, arrayBuffer: async () => new Uint8Array(entry.bytes).buffer }
       : null;
   });
-  return { get, put };
+  return { get, put, delete: del };
 }
 
 function makeEnv(store: ReturnType<typeof makeStore> = makeStore({})) {
@@ -63,6 +65,7 @@ async function requestEmblem(store: ReturnType<typeof makeStore>, size: number) 
   return {
     status: res.status,
     cacheControl: res.headers.get('cache-control'),
+    cacheTag: res.headers.get('cache-tag'),
     body: [...new Uint8Array(await res.arrayBuffer())],
     writes,
   };
@@ -79,7 +82,13 @@ describe('guild emblem route', () => {
     const store = makeStore({ [`emblems:${GUILD}:48`]: { bytes: new Uint8Array([7]), expiresAt: BASE_EXPIRY } });
     const result = await requestEmblem(store, 48);
 
-    expect(result).toStrictEqual({ status: 200, cacheControl: 'public, max-age=86400', body: [7], writes: [] });
+    expect(result).toStrictEqual({
+      status: 200,
+      cacheControl: 'public, max-age=86400',
+      cacheTag: guildCacheTag(GUILD),
+      body: [7],
+      writes: [],
+    });
     expect(getEmblemBytesByGuildId).not.toHaveBeenCalled();
   });
 
@@ -90,6 +99,7 @@ describe('guild emblem route', () => {
     expect(result).toStrictEqual({
       status: 200,
       cacheControl: 'public, max-age=86400',
+      cacheTag: guildCacheTag(GUILD),
       body: [48],
       writes: [{ key: `emblems:${GUILD}:48`, bytes: [48], expiresAt: BASE_EXPIRY }],
     });
@@ -102,6 +112,7 @@ describe('guild emblem route', () => {
     const [base, derived] = result.writes;
 
     expect(result.cacheControl).toBe('public, max-age=86400');
+    expect(result.cacheTag).toBe(guildCacheTag(GUILD));
     expect(result.body).toStrictEqual([48]);
     expect(getEmblemBytesByGuildId).toHaveBeenCalledTimes(1);
     expect(resizeEmblemWebp).not.toHaveBeenCalled();
@@ -135,6 +146,19 @@ describe('guild emblem route', () => {
 
     expect(nonDot.status).toBe(404);
     expect(searchGuild).toHaveBeenCalledWith(expect.anything(), 'GuildXpng');
+  });
+
+  it('canonicalizes mixed-case guild UUIDs to uppercase for R2 cache lookups', async () => {
+    const store = makeStore({ [`emblems:${GUILD}:48`]: { bytes: new Uint8Array([7]), expiresAt: BASE_EXPIRY } });
+    const env = makeEnv(store);
+    const mixedCase = '4bbb52AA-d768-4fc6-8ede-c299f2822f0f';
+
+    const res = await serviceEmblemRoute.request(`/${mixedCase}?size=48`, {}, env);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-tag')).toBe(guildCacheTag(GUILD));
+    expect(store.get).toHaveBeenCalledWith(`emblems:${GUILD}:48`);
+    expect(getEmblemBytesByGuildId).not.toHaveBeenCalled();
   });
 });
 

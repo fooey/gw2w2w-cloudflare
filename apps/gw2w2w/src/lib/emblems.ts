@@ -13,9 +13,13 @@ const EMBLEM_HOST_DEVELOPMENT = 'http://127.0.0.1:8787';
 
 const emblemHost = import.meta.env.PROD ? EMBLEM_HOST_PRODUCTION : EMBLEM_HOST_DEVELOPMENT;
 
-export const getEmblemSrc = (guildId: string, size?: EmblemSize) => {
+export const getEmblemSrc = (guildId: string, size?: EmblemSize, cacheBuster?: number) => {
   const url = `${emblemHost}/${encodeURIComponent(guildId)}`;
-  return size !== undefined && size !== DEFAULT_EMBLEM_SIZE ? `${url}?size=${size}` : url;
+  const qs = new URLSearchParams();
+  if (size !== undefined && size !== DEFAULT_EMBLEM_SIZE) qs.set('size', String(size));
+  if (cacheBuster !== undefined) qs.set('v', String(cacheBuster));
+  const query = qs.toString();
+  return query ? `${url}?${query}` : url;
 };
 
 export const getCustomEmblemSrc = (emblem: EmblemState, size?: EmblemSize) => {

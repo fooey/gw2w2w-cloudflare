@@ -11,9 +11,6 @@
     "check-types": "tsc --noEmit",
     "format": "oxfmt --config ../../oxfmt.json ."
   },
-  "dependencies": {
-    "@js-temporal/polyfill": "catalog:"
-  },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"

@@ -13,6 +13,7 @@ export default defineConfig({
   worker: {
     name: 'service-api',
     compatibilityDate: '2026-01-01',
+    compatibilityFlags: ['temporal'],
     entrypoint: 'src/index.ts',
     cache: {
       enabled: true,

@@ -1,4 +1,5 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { csrf } from 'hono/csrf';
@@ -6,12 +7,14 @@ import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
+import type { GuildPurgeResult } from '@repo/utils';
 import { allowedCsrf, allowedOrigin } from '@repo/utils';
 
 import { checkBuildId, warmStaticCaches } from './cron/buildWatcher';
 import { checkGw2Health } from './cron/gw2HealthCheck';
 import { GW2RateLimitError } from './lib/resources/api';
 import { days } from './lib/resources/constants';
+import { purgeGuildCache } from './lib/resources/guild';
 import { apiGw2Route } from './routes/gw2';
 import { createOpenAPIRoutes } from './routes/openapi';
 import { apiWvwRoute } from './routes/wvw';
@@ -109,31 +112,41 @@ const app = new Hono<{ Bindings: CloudflareEnv }>()
 // eslint-disable-next-line typescript/no-unsafe-class-instance-assignment -- `app` is the `new Hono()` instance; Hono's chained builder methods return that same object, which this rule can't see through.
 app.route('', createOpenAPIRoutes(app));
 
+export { app };
 export type ServiceApiAppType = typeof app;
 
-const worker = {
-  fetch: app.fetch,
-  async scheduled(event: ScheduledEvent, env: CloudflareEnv, ctx: ExecutionContext): Promise<void> {
-    if (event.cron === '*/1 * * * *') {
-      ctx.waitUntil(checkGw2Health(env));
+export default class ServiceApiWorker extends WorkerEntrypoint<CloudflareEnv> {
+  public override fetch(request: Request): Response | Promise<Response> {
+    return app.fetch(request, this.env, this.ctx);
+  }
+
+  public override async scheduled(controller: ScheduledController): Promise<void> {
+    if (controller.cron === '*/1 * * * *') {
+      this.ctx.waitUntil(checkGw2Health(this.env));
       return;
     }
 
-    if (event.cron === '*/15 * * * *') {
-      const didInvalidate = await checkBuildId(env, ctx.cache);
+    if (controller.cron === '*/15 * * * *') {
+      const didInvalidate = await checkBuildId(this.env, this.ctx.cache);
       if (didInvalidate) {
-        ctx.waitUntil(warmStaticCaches(env));
+        this.ctx.waitUntil(warmStaticCaches(this.env));
       }
       // Ensure the MatchupPoller DO is awake. The DO schedules its own alarm loop;
       // this fetch is only needed if the DO has been evicted and the alarm has lapsed.
       // Waking it is the constructor's job, so any request does; /status is a handled,
       // side-effect-free path, so the ping logs a 200 instead of a 404 every 15 minutes.
-      ctx.waitUntil(env.MATCHUP_POLLER.getByName('global').fetch('https://internal/status'));
+      this.ctx.waitUntil(this.env.MATCHUP_POLLER.getByName('global').fetch('https://internal/status'));
       return;
     }
 
-    console.warn(`[scheduled] Unrecognized cron pattern: ${event.cron}`);
-  },
-};
+    console.warn(`[scheduled] Unrecognized cron pattern: ${controller.cron}`);
+  }
 
-export default worker;
+  /**
+   * Private Service Binding RPC entrypoint for targeted guild invalidation.
+   * Bypassed by Workers Cache automatically (only HTTP `fetch` is cached).
+   */
+  public async purgeGuild(guildId: string, guildName?: string): Promise<GuildPurgeResult> {
+    return purgeGuildCache(guildId, this.env, guildName, this.ctx.cache);
+  }
+}

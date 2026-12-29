@@ -6,7 +6,7 @@ export default defineConfig({
   worker: {
     name: 'gw2w2w-cloudflare',
     compatibilityDate: '2026-01-01',
-    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public', 'temporal'],
     entrypoint: './workers/app.ts',
     limits: {
       cpuMs: 100,
@@ -47,6 +47,14 @@ export default defineConfig({
       }),
       SERVICE_API: bindings.worker({
         worker: 'service-api',
+      }),
+      // Scoped strictly to POST /guilds/:guildId guild-refresh actions (not applied globally).
+      GUILD_REFRESH_LIMITER: bindings.rateLimit({
+        namespace: '1001',
+        simple: {
+          limit: 5,
+          period: 60,
+        },
       }),
     },
   },
