@@ -48,6 +48,14 @@ export default defineConfig({
       SERVICE_API: bindings.worker({
         worker: 'service-api',
       }),
+      // Scoped strictly to POST /guilds/:guildId guild-refresh actions (not applied globally).
+      GUILD_REFRESH_LIMITER: bindings.rateLimit({
+        namespace: '1001',
+        simple: {
+          limit: 5,
+          period: 60,
+        },
+      }),
     },
   },
 });

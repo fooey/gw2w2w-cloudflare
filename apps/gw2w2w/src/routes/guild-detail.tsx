@@ -1,12 +1,17 @@
+import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import { data } from 'react-router';
 
 import type { Guild } from '@repo/service-api/types';
 import { isPresent, validateArenaNetUuid } from '@repo/utils';
 
+import type { GuildLookupResult } from '#lib/api/gw2/guild';
+import type { GuildEmblemColor } from '#lib/guild-refresh.server';
 import { getApi } from '#lib/api/api.server';
-import { fetchGuild, fetchGuildByName } from '#lib/api/gw2/guild';
+import { fetchColor } from '#lib/api/gw2/color';
+import { fetchGuildByNameWithMeta, fetchGuildWithMeta } from '#lib/api/gw2/guild';
 import { cloudflareContext } from '#lib/cloudflare-context';
 import { getEmblemSrc } from '#lib/emblems';
+import { handleGuildRefreshRequest, readGuildRefreshCooldown } from '#lib/guild-refresh.server';
 import { decodeRouteParam } from '#lib/utils/decodeRouteParam';
 import { GuildSearch } from '#ui/guilds/guild-search/GuildSearch';
 import { GuildDetail } from '#ui/guilds/GuildDetail';
@@ -16,13 +21,34 @@ import { SiteLayout } from '#ui/layout/SiteLayout';
 
 import type { Route } from './+types/guild-detail';
 
-async function getData(guildId: string, env: CloudflareEnv): Promise<Guild | null> {
+async function getData(guildId: string, env: CloudflareEnv): Promise<GuildLookupResult | null> {
   const decoded = decodeRouteParam(guildId);
   const isUuid = validateArenaNetUuid(decoded);
 
   const api = getApi(env);
-  const fn = isUuid ? fetchGuild : fetchGuildByName;
+  const fn = isUuid ? fetchGuildWithMeta : fetchGuildByNameWithMeta;
   return fn(api, decoded);
+}
+
+async function fetchEmblemColors(
+  emblem: Guild['emblem'],
+  env: CloudflareEnv,
+): Promise<Record<number, GuildEmblemColor>> {
+  if (!emblem) return {};
+  const uniqueIds = [
+    ...new Set([...emblem.background.colors, ...emblem.foreground.colors].filter((id) => Number.isInteger(id))),
+  ];
+  if (uniqueIds.length === 0) return {};
+
+  const api = getApi(env);
+  const resolved = await Promise.all(uniqueIds.map(async (id) => fetchColor(api, id)));
+  const colors: Record<number, GuildEmblemColor> = {};
+  for (const color of resolved) {
+    if (color !== null) {
+      colors[color.id] = { id: color.id, name: color.name, rgb: color.cloth.rgb };
+    }
+  }
+  return colors;
 }
 
 /**
@@ -38,14 +64,43 @@ async function getData(guildId: string, env: CloudflareEnv): Promise<Guild | nul
  */
 export async function loader({ params, context }: Route.LoaderArgs) {
   try {
-    const guild = await getData(params.guildId, context.get(cloudflareContext).env);
-    if (guild === null) return data({ guild, failed: false }, { status: 404 });
+    const { env } = context.get(cloudflareContext);
+    const lookup = await getData(params.guildId, env);
+    const serverNow = Date.now();
+    if (lookup === null) {
+      return data(
+        { guild: null, failed: false, cooldownUntil: null, cacheInfo: null, emblemColors: {}, serverNow },
+        { status: 404 },
+      );
+    }
 
-    return data({ guild, failed: false });
+    const { guild, cacheInfo } = lookup;
+    const [cooldownUntil, emblemColors] = await Promise.all([
+      readGuildRefreshCooldown(guild.id, env, serverNow),
+      fetchEmblemColors(guild.emblem, env),
+    ]);
+    return data({ guild, failed: false, cooldownUntil, cacheInfo, emblemColors, serverNow });
   } catch (error) {
     console.error(error);
-    return data({ guild: null, failed: true }, { status: 503 });
+    return data(
+      { guild: null, failed: true, cooldownUntil: null, cacheInfo: null, emblemColors: {}, serverNow: Date.now() },
+      { status: 503 },
+    );
   }
+}
+
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext);
+  const result = await handleGuildRefreshRequest(request, params.guildId, env);
+  return data(result.body, { status: result.status });
+}
+
+export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs): boolean {
+  const result: unknown = actionResult;
+  if (typeof result === 'object' && result !== null && 'ok' in result && result.ok === false) {
+    return false;
+  }
+  return defaultShouldRevalidate;
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, params }) => {
@@ -109,7 +164,7 @@ export const meta: Route.MetaFunction = ({ loaderData, params }) => {
 };
 
 export default function GuildPage({ loaderData, params }: Route.ComponentProps) {
-  const { guild, failed } = loaderData;
+  const { guild, failed, cooldownUntil, cacheInfo, emblemColors, serverNow } = loaderData;
 
   // "We could not ask" is a different answer from "we asked and there is no such guild".
   if (failed) {
@@ -130,7 +185,14 @@ export default function GuildPage({ loaderData, params }: Route.ComponentProps) 
 
   return (
     <SiteLayout pageHeader="Guild Emblems" headerActions={<GuildSearch />}>
-      <GuildDetail guild={guild} />
+      <GuildDetail
+        key={guild.id}
+        guild={guild}
+        cooldownUntil={cooldownUntil}
+        cacheInfo={cacheInfo}
+        emblemColors={emblemColors}
+        serverNow={serverNow}
+      />
     </SiteLayout>
   );
 }

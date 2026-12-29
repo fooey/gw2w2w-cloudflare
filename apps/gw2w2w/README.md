@@ -106,13 +106,14 @@ export async function loader({ context }: Route.LoaderArgs) {
 
 ### Cloudflare Bindings
 
-| Binding                      | Type    | Purpose                             |
-| ---------------------------- | ------- | ----------------------------------- |
-| `SERVICE_API`                | Service | Bound to `service-api` Worker       |
-| `SERVICE_EMBLEM`             | Service | Bound to `service-emblem` Worker    |
-| `WORKER_SELF_REFERENCE`      | Service | Self-reference for internal routing |
-| `EMBLEM_ASSETS`              | R2      | Cached GW2 render textures          |
-| `EMBLEM_ENGINE_GUILD_LOOKUP` | KV      | Guild emblem spec cache             |
+| Binding                      | Type       | Purpose                                                               |
+| ---------------------------- | ---------- | --------------------------------------------------------------------- |
+| `SERVICE_API`                | Service    | Bound to `service-api` Worker (REST + private `purgeGuild` RPC)       |
+| `SERVICE_EMBLEM`             | Service    | Bound to `service-emblem` Worker (emblems + private `purgeGuild` RPC) |
+| `WORKER_SELF_REFERENCE`      | Service    | Self-reference for internal routing                                   |
+| `EMBLEM_ASSETS`              | R2         | Shared GW2 render textures cache (`/api/texture`)                     |
+| `EMBLEM_ENGINE_GUILD_LOOKUP` | KV         | Per-guild refresh cooldowns (`refresh-cooldown:<uuid>`, 5-minute TTL) |
+| `GUILD_REFRESH_LIMITER`      | Rate Limit | Per-IP rate limit (5 req / 60s) scoped to `POST /guilds/:guildId`     |
 
 Static assets are served from the Vite client build (`.cloudflare/output/v1/workers/default/assets`), which the Cloudflare Vite plugin wires up as the Worker's assets — no config entry needed.
 

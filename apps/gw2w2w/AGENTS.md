@@ -23,11 +23,12 @@ Rules specific to `apps/gw2w2w`. The root [AGENTS.md](../../AGENTS.md) covers mo
 - The designer decodes 8-bit RGBA PNGs in pure JS via `@repo/emblem-renderer/browser` (`fast-png`) — do **not** replace it with 2D `<canvas>` / `createImageBitmap`, because HTML5 Canvas 2D stores premultiplied alpha and corrupts GW2 background red-channel masks on zero/partial-alpha pixels
 - `TextureCacheManager` gates initial texture downloads into the browser Cache API, and `fetchDecodedLayer` caches decoded `DecodedLayer` promises in memory by URL; do not fetch textures outside its cache
 
-## Service Bindings
+## Service Bindings & Guild Refresh
 
 - `SERVICE_API` and `SERVICE_EMBLEM` are Cloudflare Service Bindings to sibling Workers
 - In development, the API client falls back to `http://127.0.0.1:8788` via standard fetch
 - Guild emblem URLs route through `SERVICE_EMBLEM` in production
+- `POST /guilds/:guildId` (`src/routes/guild-detail.tsx` → `src/lib/guild-refresh.server.ts`) exposes a guarded **Refresh Guild** action: same-origin `Origin`/`Sec-Fetch-Site` check, per-IP `GUILD_REFRESH_LIMITER` (5 req/min, scoped strictly to this action), 5-minute per-guild KV cooldown (`refresh-cooldown:<guildId>`), and private `purgeGuild(guildId)` RPC calls to `SERVICE_API` and `SERVICE_EMBLEM`
 
 ## SSE / Real-time
 

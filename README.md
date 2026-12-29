@@ -6,7 +6,7 @@ An open-source suite of utilities for [Guild Wars 2](https://www.guildwars2.com/
 
 ## Features
 
-- **Guild Emblem Hotlinks** — Render any guild's emblem (the coat-of-arms-style icon each guild designs in-game) as a WebP image by guild name or ID. Drop a URL into Discord, a forum, or any website. Hosted at `emblem.gw2w2w.com/<guildId>`.
+- **Guild Emblem Hotlinks** — Render any guild's emblem (the coat-of-arms-style icon each guild designs in-game) as a WebP image by guild name or ID, with an on-demand rate-limited **Refresh Guild** button to clear cached guild metadata and rendered emblems after in-game changes. Drop a URL into Discord, a forum, or any website. Hosted at `emblem.gw2w2w.com/<guildId>`.
 - **Emblem Designer** — Interactive client-side editor to build and preview emblems from scratch using official ArenaNet assets.
 - **WvW Matchup Tracker** — Real-time tracking of WvW map objectives (towers, keeps, castles) and guild claims across all active matchups. Live event log streamed via SSE from a Durable Object polling the GW2 API every 20 seconds.
 
@@ -83,9 +83,9 @@ The rendering pipeline is split across three files in `packages/emblem-renderer`
 
 `service-api` and `service-emblem` pair Cloudflare's edge HTTP cache with persistent backing storage to minimize GW2 API calls and Worker CPU time:
 
-- **Cloudflare Native Workers Cache** — Edge HTTP cache in front of `service-api` and `service-emblem` (including Service Binding calls), with built-in tiered caching and request collapsing, controlled via `Cache-Control`, `Vary`, and `Cache-Tag` headers (`ctx.cache.purge()` invalidates patch-cycle routes when a new GW2 build drops).
-- **In-isolate memory cache (`service-emblem`)** — Per-isolate `Map` caches for immutable content-addressed PNG textures (hard-capped at 8 MiB; the full ~650-texture catalog is ~3.1 MB) and static patch-cycle `Color` / `Emblem` layer definitions (30-minute TTL, ~220 KB total), eliminating repeated R2 reads and `SERVICE_API` hops on warm isolates. Guild specs and rendered WebPs are excluded so this layer adds no extra staleness on top of their existing R2 and HTTP cache TTLs (or future cache purges).
-- **Cloudflare KV** — Fast, globally-replicated key/value store for small lookups (guild name → ID mappings and build metadata).
+- **Cloudflare Native Workers Cache** — Edge HTTP cache in front of `service-api` and `service-emblem` (including Service Binding calls), with built-in tiered caching and request collapsing, controlled via `Cache-Control`, `Vary`, and `Cache-Tag` headers (`ctx.cache.purge()` invalidates `gw2-static` patch-cycle routes when a new GW2 build drops, and `guild-<uuid>` tags when a user triggers **Refresh Guild**).
+- **In-isolate memory cache (`service-emblem`)** — Per-isolate `Map` caches for immutable content-addressed PNG textures (hard-capped at 8 MiB; the full ~650-texture catalog is ~3.1 MB) and static patch-cycle `Color` / `Emblem` layer definitions (30-minute TTL, ~220 KB total), eliminating repeated R2 reads and `SERVICE_API` hops on warm isolates. Guild specs and rendered WebPs are excluded so this layer adds no extra staleness on top of their existing R2/HTTP cache TTLs or targeted guild purges.
+- **Cloudflare KV** — Fast, globally-replicated key/value store for small lookups (guild name → ID mappings, per-guild refresh cooldowns, and build metadata).
 - **Cloudflare R2** — Persistent object storage for larger payloads (GW2 JSON collections, guild specs, raw PNG textures, and rendered WebP emblems so each unique emblem is rendered only once).
 
 ### Emblem Rendering Workflow
@@ -147,6 +147,9 @@ The render always happens at 128px and is written to R2 under `emblems:4BBB52AA-
 
 **Service Bindings for Worker-to-Worker communication**
 `service-emblem` calls `service-api` via a [Cloudflare Service Binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) rather than an HTTP fetch. This bypasses the network stack entirely — the call is dispatched in the same Cloudflare data center with no round-trip latency. Combined with [Hono RPC](https://hono.dev/docs/guides/rpc), the call site is fully type-safe end-to-end with no generated client code or OpenAPI spec required.
+
+**Private Service Binding RPC for targeted guild cache purges**
+The **Refresh Guild** button on `/guilds/:guildId` posts to a same-origin React Router `action()` in `gw2w2w` protected by a per-IP Cloudflare Workers Rate Limiting binding (`GUILD_REFRESH_LIMITER`, 5 req/min scoped only to this action) and a 5-minute per-guild KV cooldown (`refresh-cooldown:<guildId>`). When allowed, `gw2w2w` calls private `purgeGuild(guildId)` RPC methods on `service-api` and `service-emblem`'s `WorkerEntrypoint` classes — no public purge HTTP endpoint is exposed — clearing R2 (`guild:<id>`, `emblems:<id>:*`), KV (`guild-name:<name>`), and Cloudflare Workers Cache (`Cache-Tag: guild-<uuid>`).
 
 **R2 for blobs, KV for lookups**
 KV is optimised for small, frequently-read key-value pairs (≤25MB, globally replicated). R2 is used for everything binary: grayscale textures, rendered WebP emblems, and large JSON collections (WvW match data, guild lists). This keeps KV fast and cheap while R2 handles bulk storage with no egress fees.
