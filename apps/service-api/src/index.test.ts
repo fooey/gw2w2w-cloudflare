@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import worker from './index';
+import { app } from './index';
 import { GW2RateLimitError } from './lib/resources/api';
 
 describe('service-api smoke tests', () => {
   it('GET /robots.txt returns 200 text/plain with cache headers and Vary: Origin', async () => {
-    const res = await worker.fetch(new Request('http://localhost/robots.txt'));
+    const res = await app.fetch(new Request('http://localhost/robots.txt'));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/plain');
@@ -14,7 +14,7 @@ describe('service-api smoke tests', () => {
   });
 
   it('GET /doc returns 200 JSON with 1h Cache-Control', async () => {
-    const res = await worker.fetch(new Request('http://localhost/doc'));
+    const res = await app.fetch(new Request('http://localhost/doc'));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('application/json');
@@ -22,7 +22,7 @@ describe('service-api smoke tests', () => {
   });
 
   it('GET /scalar returns 200 HTML with 1h Cache-Control', async () => {
-    const res = await worker.fetch(new Request('http://localhost/scalar'));
+    const res = await app.fetch(new Request('http://localhost/scalar'));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
@@ -30,14 +30,14 @@ describe('service-api smoke tests', () => {
   });
 
   it('GET /favicon.ico returns 404 with no-store', async () => {
-    const res = await worker.fetch(new Request('http://localhost/favicon.ico'));
+    const res = await app.fetch(new Request('http://localhost/favicon.ico'));
 
     expect(res.status).toBe(404);
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
   it('GET unknown route returns 404 JSON with expected shape and no-store', async () => {
-    const res = await worker.fetch(new Request('http://localhost/does-not-exist'));
+    const res = await app.fetch(new Request('http://localhost/does-not-exist'));
 
     expect(res.status).toBe(404);
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -59,7 +59,7 @@ describe('service-api smoke tests', () => {
       },
     };
 
-    const res = await worker.fetch(new Request('http://localhost/wvw/matches'), env);
+    const res = await app.fetch(new Request('http://localhost/wvw/matches'), env);
 
     expect(res.status).toBe(500);
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -75,7 +75,7 @@ describe('service-api smoke tests', () => {
       },
     };
 
-    const res = await worker.fetch(new Request('http://localhost/wvw/matches'), env);
+    const res = await app.fetch(new Request('http://localhost/wvw/matches'), env);
 
     expect(res.status).toBe(503);
     expect(res.headers.get('cache-control')).toBe('no-store');

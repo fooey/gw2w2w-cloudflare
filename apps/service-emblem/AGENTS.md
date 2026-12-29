@@ -22,11 +22,12 @@ Rules specific to `apps/service-emblem`. The root [AGENTS.md](../../AGENTS.md) c
 - Write to R2 via `waitUntil` to avoid blocking the response
 - Custom emblems (`/custom`) skip R2 caching and use immutable HTTP cache headers instead
 
-## Native Workers Cache
+## Native Workers Cache & Guild Purge RPC
 
 - Top-level middleware defaults unannotated responses (e.g. `4xx`/`5xx`) to `Cache-Control: no-store` so caching is strictly opt-in
 - Binds only `emblem.gw2w2w.com` (Workers Cache keys exclude `Host`; legacy `guilds.gw2w2w.com` redirects live in Cloudflare Zone Redirect Rules)
-- Guild emblems (`/:guildId`) emit `Cache-Control: public, max-age=86400`; `/custom` emits `Cache-Control: public, max-age=31536000, immutable`
+- Guild emblems (`/:guildId`) emit `Cache-Control: public, max-age=86400` and `Cache-Tag: guild-<lowercase-uuid>`; `/custom` emits `Cache-Control: public, max-age=31536000, immutable`
+- Default export is `ServiceEmblemWorker extends WorkerEntrypoint<CloudflareEnv>` exposing private `purgeGuild(guildId)` RPC (batch-deletes all `EMBLEM_SIZES` R2 entries for the guild and calls `this.ctx.cache.purge({ tags: [guildCacheTag(guildId)] })`); `app` is named-exported for tests
 
 ## In-Isolate Memory Cache & Placement
 

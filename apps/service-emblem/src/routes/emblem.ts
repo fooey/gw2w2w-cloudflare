@@ -8,7 +8,7 @@ import { resizeEmblemWebp } from '@repo/emblem-renderer/server';
 import { DEFAULT_EMBLEM_SIZE, EMBLEM_SIZES, isEmblemSize } from '@repo/emblem-renderer/sizes';
 import { createCacheProviders } from '@repo/service-api/lib/cache-providers';
 import { CACHE_TTL, days } from '@repo/service-api/lib/resources/constants';
-import { validateArenaNetUuid } from '@repo/utils';
+import { guildCacheTag, validateArenaNetUuid } from '@repo/utils';
 
 import type { CloudflareEnv } from '#index';
 import type { RenderedEmblem } from '#lib/api';
@@ -130,11 +130,13 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
       const { objectStore } = cacheProviders;
       const apiClient = getApiClient(c);
 
-      if (!validateArenaNetUuid(guildId)) {
+      if (validateArenaNetUuid(guildId)) {
+        guildId = guildId.toUpperCase();
+      } else {
         try {
           const guild = await searchGuild(apiClient, guildId);
 
-          guildId = guild.id;
+          guildId = guild.id.toUpperCase();
         } catch {
           return c.json({ error: { message: 'Guild not found', status: 404 } }, 404);
         }
@@ -145,7 +147,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
       if (cached) {
         if (getEnableCacheLogging()) console.info(`r2 HIT for ${cacheKey}`);
-        return webpResponse(cached.bytes);
+        return webpResponse(cached.bytes, guildId);
       }
       if (getEnableCacheLogging()) console.info(`r2 MISS for ${cacheKey}`);
 
@@ -159,7 +161,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
       if (resizedFromCache) {
         if (getEnableCacheLogging()) console.info(`r2 HIT for ${baseKey}, resizing to ${size}`);
         c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resizedFromCache));
-        return webpResponse(resizedFromCache.bytes);
+        return webpResponse(resizedFromCache.bytes, guildId);
       }
 
       let rendered: RenderedEmblem;
@@ -180,15 +182,16 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
       if (size !== DEFAULT_EMBLEM_SIZE) {
         c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, { bytes: rendered.bytes, expiresAt }));
       }
-      return webpResponse(rendered.bytes);
+      return webpResponse(rendered.bytes, guildId);
     },
   );
 
-function webpResponse(bytes: Uint8Array): Response {
+function webpResponse(bytes: Uint8Array, guildId: string): Response {
   return new Response(bytes, {
     headers: {
       'Content-Type': 'image/webp',
       'Cache-Control': `public, max-age=${days(1)}`,
+      'Cache-Tag': guildCacheTag(guildId),
     },
   });
 }

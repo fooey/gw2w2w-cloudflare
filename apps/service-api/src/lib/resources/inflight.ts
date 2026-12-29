@@ -20,6 +20,7 @@ import { waitUntil } from 'cloudflare:workers';
 interface InflightEntry<T> {
   promise: Promise<T>;
   settled: boolean;
+  state: { invalidated: boolean };
 }
 
 export class InflightLoads<T> {
@@ -30,8 +31,20 @@ export class InflightLoads<T> {
     this.#keepAlive = keepAlive;
   }
 
+  /**
+   * Detaches any in-flight load for `key` so subsequent callers start a fresh load instead of
+   * coalescing onto pre-purge data, and signals the running load via `isStale()` to skip cache writes.
+   */
+  public invalidate(key: string): void {
+    const entry = this.#pending.get(key);
+    if (entry) {
+      entry.state.invalidated = true;
+      this.#pending.delete(key);
+    }
+  }
+
   /** Runs `load` for `key`, or joins the load already in flight for it. `onJoin` runs on joining. */
-  public async run(key: string, load: () => Promise<T>, onJoin?: () => void): Promise<T> {
+  public async run(key: string, load: (isStale: () => boolean) => Promise<T>, onJoin?: () => void): Promise<T> {
     const entry = this.#pending.get(key);
     if (entry) {
       onJoin?.();
@@ -50,9 +63,10 @@ export class InflightLoads<T> {
     return this.#start(key, load);
   }
 
-  async #start(key: string, load: () => Promise<T>): Promise<T> {
-    const promise = load();
-    const entry: InflightEntry<T> = { promise, settled: false };
+  async #start(key: string, load: (isStale: () => boolean) => Promise<T>): Promise<T> {
+    const state = { invalidated: false };
+    const promise = load(() => state.invalidated);
+    const entry: InflightEntry<T> = { promise, settled: false, state };
     this.#pending.set(key, entry);
     // This await is registered before any joiner's, so the cleanup runs first when the load settles.
     const cleanup = (async () => {

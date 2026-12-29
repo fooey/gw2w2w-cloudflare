@@ -1,13 +1,18 @@
 import type { Mock } from 'vitest';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { EMBLEM_SIZES } from '@repo/emblem-renderer/sizes';
+import { guildCacheTag } from '@repo/utils';
 
 import type { CachedEmblem, EmblemStore } from './emblem-cache';
-import { emblemCacheKey, newEmblemExpiry, readCachedEmblem, writeCachedEmblem } from './emblem-cache';
+import { emblemCacheKey, newEmblemExpiry, purgeEmblemCache, readCachedEmblem, writeCachedEmblem } from './emblem-cache';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const GUILD_ID = '4BBB52AA-D768-4FC6-8EDE-C299F2822F0F';
 
 function makeStore(entry: { bytes: number[]; expiresAt?: string } | null): EmblemStore & {
   put: Mock<EmblemStore['put']>;
+  delete: Mock<EmblemStore['delete']>;
 } {
   return {
     get: vi.fn<EmblemStore['get']>(async () =>
@@ -19,6 +24,7 @@ function makeStore(entry: { bytes: number[]; expiresAt?: string } | null): Emble
           },
     ),
     put: vi.fn<EmblemStore['put']>(async () => null),
+    delete: vi.fn<EmblemStore['delete']>(async () => {}),
   };
 }
 
@@ -82,5 +88,53 @@ describe('newEmblemExpiry', () => {
 
     expect(msFromNow).toBeGreaterThan(0.89 * DAY_MS);
     expect(msFromNow).toBeLessThan(1.11 * DAY_MS);
+  });
+});
+
+describe('purgeEmblemCache', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'info').mockReturnValue();
+    vi.spyOn(console, 'error').mockReturnValue();
+  });
+
+  it('rejects invalid guild UUIDs without calling R2 or edge cache', async () => {
+    const store = makeStore(null);
+    const purge = vi.fn<CacheContext['purge']>(async () => ({ success: true, errors: [] }));
+    const cache: CacheContext = { purge, invalidate: purge };
+
+    const result = await purgeEmblemCache('invalid-id', store, cache);
+
+    expect(result).toStrictEqual({ purged: false, edgePurged: false });
+    expect(store.delete).not.toHaveBeenCalled();
+    expect(purge).not.toHaveBeenCalled();
+  });
+
+  it('batch-deletes all emblem sizes for upper/lower UUID casings and purges the guild cache tag', async () => {
+    const store = makeStore(null);
+    const purge = vi.fn<CacheContext['purge']>(async () => ({ success: true, errors: [] }));
+    const cache: CacheContext = { purge, invalidate: purge };
+
+    const result = await purgeEmblemCache(GUILD_ID, store, cache);
+
+    expect(result).toStrictEqual({ purged: true, edgePurged: true });
+    expect(store.delete).toHaveBeenCalledWith([
+      ...EMBLEM_SIZES.map((size) => emblemCacheKey(GUILD_ID, size)),
+      ...EMBLEM_SIZES.map((size) => emblemCacheKey(GUILD_ID.toLowerCase(), size)),
+    ]);
+    expect(purge).toHaveBeenCalledWith({ tags: [guildCacheTag(GUILD_ID)] });
+  });
+
+  it('reports edgePurged=false when edge cache purge returns errors', async () => {
+    const store = makeStore(null);
+    const purge = vi.fn<CacheContext['purge']>(async () => ({
+      success: false,
+      errors: [{ code: 1000, message: 'failed' }],
+    }));
+    const cache: CacheContext = { purge, invalidate: purge };
+
+    const result = await purgeEmblemCache(GUILD_ID, store, cache);
+
+    expect(store.delete).toHaveBeenCalledTimes(1);
+    expect(result).toStrictEqual({ purged: true, edgePurged: false });
   });
 });

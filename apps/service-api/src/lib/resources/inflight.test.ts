@@ -140,4 +140,30 @@ describe('InflightLoads', () => {
     ]);
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('detaches an in-flight load on invalidate so subsequent callers start fresh and pre-purge loads see isStale', async () => {
+    const loads = new InflightLoads<string>(noKeepAlive);
+    const first = Promise.withResolvers<string>();
+    let firstSawStale = false;
+    let secondSawStale = true;
+
+    const firstRun = loads.run('k', async (isStale) => {
+      const val = await first.promise;
+      firstSawStale = isStale();
+      return val;
+    });
+
+    loads.invalidate('k');
+
+    const secondRun = loads.run('k', async (isStale) => {
+      secondSawStale = isStale();
+      return 'post-purge';
+    });
+
+    first.resolve('pre-purge');
+
+    await expect(Promise.all([firstRun, secondRun])).resolves.toStrictEqual(['pre-purge', 'post-purge']);
+    expect(firstSawStale).toBe(true);
+    expect(secondSawStale).toBe(false);
+  });
 });
