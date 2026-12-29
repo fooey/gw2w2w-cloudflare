@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY } from '#lib/resources/gw2Fetch';
 
@@ -25,6 +25,11 @@ function createEnv(): FakeEnv {
     },
   };
 }
+
+beforeEach(() => {
+  vi.spyOn(console, 'info').mockReturnValue();
+  vi.spyOn(console, 'warn').mockReturnValue();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -101,5 +106,48 @@ describe('checkGw2Health', () => {
 
     expect(directCall?.[1].headers).not.toHaveProperty('X-Proxy-Key');
     expect(proxyCall?.[1].headers).toMatchObject({ 'X-Proxy-Key': 'test-proxy-key' });
+  });
+
+  it('logs structured latency telemetry at info when both endpoints succeed and warn when either fails', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockReturnValue();
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
+    const env = createEnv();
+
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 200 })));
+    await checkGw2Health(env as never);
+
+    const [okPayload] = infoSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(okPayload).toMatchObject({
+      event: 'gw2_health_check',
+      directOk: true,
+      directStatus: 200,
+      proxyOk: true,
+      proxyStatus: 200,
+    });
+    expect(okPayload.directMs).toBeTypeOf('number');
+    expect(okPayload.proxyMs).toBeTypeOf('number');
+    expect(okPayload.deltaMs).toBeTypeOf('number');
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response('', { status: 429 }))
+        .mockResolvedValueOnce(new Response('', { status: 200 })),
+    );
+    await checkGw2Health(env as never);
+
+    const [warnPayload] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(warnPayload).toMatchObject({
+      event: 'gw2_health_check',
+      directOk: false,
+      directStatus: 429,
+      proxyOk: true,
+      proxyStatus: 200,
+      deltaMs: null,
+    });
   });
 });

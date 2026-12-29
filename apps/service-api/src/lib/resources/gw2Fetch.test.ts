@@ -1,6 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY, getGw2Health, gw2Fetch } from './gw2Fetch';
+import {
+  GW2_DIRECT_UNHEALTHY_KV_KEY,
+  GW2_PROXY_UNHEALTHY_KV_KEY,
+  LOCAL_DIRECT_COOLDOWN_MS,
+  getGw2Health,
+  gw2Fetch,
+  resetGw2FetchState,
+} from './gw2Fetch';
 
 interface FakeEnv {
   GW2_API_BASE: string;
@@ -27,7 +34,13 @@ function createEnv(kvValues: { direct?: string | null; proxy?: string | null } =
   };
 }
 
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockReturnValue();
+});
+
 afterEach(() => {
+  resetGw2FetchState();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -202,5 +215,87 @@ describe('gw2Fetch', () => {
     expect(directInit.signal).not.toBe(callerSignal);
     expect(proxyInit.signal).not.toBe(callerSignal);
     expect(directInit.signal).not.toBe(proxyInit.signal);
+  });
+
+  it('opens a per-isolate cooldown after a direct 429 and retries direct once it expires', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-29T18:00:00Z'));
+
+    const env = createEnv();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('', { status: 429 }))
+      .mockResolvedValueOnce(new Response('proxy-1', { status: 200 }))
+      .mockResolvedValueOnce(new Response('proxy-2', { status: 200 }))
+      .mockResolvedValueOnce(new Response('direct-recovered', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // First call hits direct 429 -> falls back to proxy and opens local circuit breaker
+    const first = await gw2Fetch(env as never, '/build');
+
+    expect(first.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Second call within 60s skips direct entirely (and skips the KV direct-health read)
+    const second = await gw2Fetch(env as never, '/build');
+
+    expect(second.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [secondUrl] = fetchMock.mock.calls[2] as [URL, RequestInit];
+
+    expect(secondUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
+
+    // After LOCAL_DIRECT_COOLDOWN_MS elapses, direct is attempted again
+    vi.advanceTimersByTime(LOCAL_DIRECT_COOLDOWN_MS);
+    const third = await gw2Fetch(env as never, '/build');
+
+    expect(third.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    const [thirdUrl] = fetchMock.mock.calls[3] as [URL, RequestInit];
+
+    expect(thirdUrl.toString()).toBe('https://api.guildwars2.com/v2/build');
+  });
+
+  it('opens a per-isolate cooldown when direct fetch throws', async () => {
+    const env = createEnv();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(new Response('proxy-1', { status: 200 }))
+      .mockResolvedValueOnce(new Response('proxy-2', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await gw2Fetch(env as never, '/build');
+    await gw2Fetch(env as never, '/build');
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [thirdUrl] = fetchMock.mock.calls[2] as [URL, RequestInit];
+
+    expect(thirdUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
+  });
+
+  it('logs a structured warning with query params stripped when falling back on direct 429', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
+    const env = createEnv();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('', { status: 429 }))
+      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await gw2Fetch(env as never, '/wvw/matches?ids=all&access_token=secret-key');
+
+    const [logged] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(logged).toMatchObject({
+      event: 'gw2_direct_fallback',
+      reason: '429',
+      status: 429,
+      path: '/wvw/matches',
+    });
+    expect(logged.directMs).toBeTypeOf('number');
   });
 });

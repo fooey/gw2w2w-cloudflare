@@ -7,6 +7,39 @@ import type { CloudflareEnv } from '#index';
 export const GW2_DIRECT_UNHEALTHY_KV_KEY = 'circuit-breaker:gw2-direct-unhealthy-until';
 export const GW2_PROXY_UNHEALTHY_KV_KEY = 'circuit-breaker:gw2-proxy-unhealthy-until';
 
+// Per-isolate circuit breaker cooldown. Because the 1-minute gw2HealthCheck cron can run in a
+// different Cloudflare PoP (with a different egress IP) than live service-api / MatchupPoller
+// isolates, a local cooldown prevents a rate-limited isolate from wasting a direct 429 round-trip
+// on every request while KV reports another PoP's healthy result.
+export const LOCAL_DIRECT_COOLDOWN_MS = 60_000;
+let localDirectUnhealthyUntil = 0;
+
+export function resetGw2FetchState(): void {
+  localDirectUnhealthyUntil = 0;
+}
+
+function sanitizePath(path: string): string {
+  const queryIndex = path.indexOf('?');
+  return queryIndex === -1 ? path : path.slice(0, queryIndex);
+}
+
+function recordLocalDirectFailure(
+  path: string,
+  directMs: number,
+  detail: { reason: '429'; status: 429 } | { reason: 'error'; errorName: string },
+): void {
+  localDirectUnhealthyUntil = Date.now() + LOCAL_DIRECT_COOLDOWN_MS;
+  const cleanPath = sanitizePath(path);
+  const label = detail.reason === '429' ? '429' : detail.errorName;
+  console.warn({
+    event: 'gw2_direct_fallback',
+    ...detail,
+    path: cleanPath,
+    directMs,
+    message: `[gw2Fetch] direct fallback (${label}) path=${cleanPath} directMs=${directMs}`,
+  });
+}
+
 async function isMarkedHealthy(env: CloudflareEnv, kvKey: string): Promise<boolean> {
   const unhealthyUntil = await env.EMBLEM_ENGINE_GUILD_LOOKUP.get(kvKey);
   if (isEmpty(unhealthyUntil)) return true;
@@ -63,7 +96,8 @@ export async function gw2Fetch(
     throw new Error(`gw2Fetch: path must start with "/", got "${path}"`);
   }
 
-  const directHealthy = await isMarkedHealthy(env, GW2_DIRECT_UNHEALTHY_KV_KEY);
+  const directHealthy =
+    localDirectUnhealthyUntil <= Date.now() && (await isMarkedHealthy(env, GW2_DIRECT_UNHEALTHY_KV_KEY));
   let directResponse: Response | null = null;
 
   if (directHealthy) {
@@ -73,18 +107,20 @@ export async function gw2Fetch(
     // remembering not to include it.
     const directHeaders = new Headers(init.headers);
     directHeaders.delete('X-Proxy-Key');
+    const directStart = Date.now();
     try {
       directResponse = await fetch(directUrl, {
         ...init,
         headers: directHeaders,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      // Cron owns writing circuit-breaker state — this call just falls back for itself,
-      // trusting the next health-check tick to update shared state within ~1 minute.
       if (directResponse.status !== 429) return directResponse;
-    } catch {
-      // Direct connection failed outright (network error, timeout, etc.) — fall through
-      // to the proxy the same as a 429, rather than propagating and skipping the fallback.
+      recordLocalDirectFailure(path, Math.max(0, Date.now() - directStart), { reason: '429', status: 429 });
+    } catch (directError) {
+      // Direct connection failed outright (network error, timeout, etc.) — open the local
+      // circuit breaker and fall through to the proxy the same as a 429.
+      const errorName = directError instanceof Error ? directError.name : 'UnknownError';
+      recordLocalDirectFailure(path, Math.max(0, Date.now() - directStart), { reason: 'error', errorName });
     }
   }
 

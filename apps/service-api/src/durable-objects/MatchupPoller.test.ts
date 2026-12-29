@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { resetGw2FetchState } from '#lib/resources/gw2Fetch';
 
 import { MatchupPoller } from './MatchupPoller';
 
@@ -156,6 +158,12 @@ describe('MatchupPoller subscribe endpoint', () => {
 });
 
 describe('MatchupPoller alarm backoff', () => {
+  afterEach(() => {
+    resetGw2FetchState();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it('uses Retry-After seconds to reschedule after 429', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-22T12:00:00.000Z'));
