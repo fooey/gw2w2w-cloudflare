@@ -70,23 +70,25 @@ export async function getGuildWithMeta(guildId: string, env: CloudflareEnv): Pro
 
   const result = await withObjectCacheWithMeta(
     key,
-    async () => {
+    async (isStale) => {
       const freshGuild = await getGuildFromApi(canonicalId, env);
 
       if (!freshGuild) {
         return null;
       }
 
-      // After fetching, create reverse index by name for searchability
-      const { kvStore } = cacheProviders;
-      const kvOptions = { expirationTtl: CACHE_TTL.user.kv };
+      // After fetching, create reverse index by name for searchability unless invalidated by a concurrent purge.
+      if (!isStale()) {
+        const { kvStore } = cacheProviders;
+        const kvOptions = { expirationTtl: CACHE_TTL.user.kv };
 
-      // Store reverse index: guild name -> guild id (best-effort; don't fail the guild fetch on KV error)
-      const nameKey = getGuildNameKey(freshGuild.name);
-      try {
-        await kvStore.put(nameKey, JSON.stringify(freshGuild.id), kvOptions);
-      } catch (writeError) {
-        console.warn(`kv write [${nameKey}] failed (serving fresh guild anyway):`, writeError);
+        // Store reverse index: guild name -> guild id (best-effort; don't fail the guild fetch on KV error)
+        const nameKey = getGuildNameKey(freshGuild.name);
+        try {
+          await kvStore.put(nameKey, JSON.stringify(freshGuild.id), kvOptions);
+        } catch (writeError) {
+          console.warn(`kv write [${nameKey}] failed (serving fresh guild anyway):`, writeError);
+        }
       }
 
       return freshGuild;

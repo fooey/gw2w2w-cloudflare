@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { href, useFetcher } from 'react-router';
 
 import type { Guild } from '@repo/service-api/types';
@@ -22,7 +23,12 @@ interface GuildDetailProps {
 
 export function GuildDetail({ guild, cooldownUntil, cacheInfo, emblemColors, serverNow }: GuildDetailProps) {
   const refreshFetcher = useFetcher<GuildRefreshActionData>();
-  const cacheBuster = refreshFetcher.data?.ok === true ? refreshFetcher.data.refreshedAt : undefined;
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<number | undefined>();
+  const latestRefreshedAt = refreshFetcher.data?.ok === true ? refreshFetcher.data.refreshedAt : undefined;
+  if (latestRefreshedAt !== undefined && latestRefreshedAt !== lastRefreshedAt) {
+    setLastRefreshedAt(latestRefreshedAt);
+  }
+  const cacheBuster = latestRefreshedAt ?? lastRefreshedAt;
 
   return (
     <div className="flex flex-col gap-8">

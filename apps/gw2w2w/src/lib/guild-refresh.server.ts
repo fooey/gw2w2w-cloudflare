@@ -132,21 +132,18 @@ async function executeGuildPurge(guildId: string, env: GuildRefreshEnv): Promise
   let cooldownWritten = false;
 
   try {
-    // Claim the KV cooldown before starting the cross-Worker RPCs to close the read-then-write race window.
-    try {
-      await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(guildRefreshCooldownKey(guildId), String(pendingCooldownUntil), {
-        expirationTtl: GUILD_REFRESH_COOLDOWN_SECONDS,
-      });
-      cooldownWritten = true;
-    } catch (writeError) {
-      console.warn(`Failed to persist guild refresh cooldown for ${guildId}:`, writeError);
-    }
+    // Claim the KV cooldown before starting the cross-Worker RPCs (fail closed if KV cannot store it
+    // so a KV outage never disables cooldown protection).
+    await env.EMBLEM_ENGINE_GUILD_LOOKUP.put(guildRefreshCooldownKey(guildId), String(pendingCooldownUntil), {
+      expirationTtl: GUILD_REFRESH_COOLDOWN_SECONDS,
+    });
+    cooldownWritten = true;
 
     // Purge service-api strictly before service-emblem so an incoming emblem request during the
     // purge cannot miss service-emblem, read stale guild JSON from service-api, and re-cache it.
     const apiResult = await env.SERVICE_API.purgeGuild(guildId);
     if (!apiResult.purged) {
-      if (cooldownWritten) await clearCooldownBestEffort(guildId, env);
+      await clearCooldownBestEffort(guildId, env);
       return {
         status: 400,
         body: { ok: false, reason: 'invalid_guild', message: 'Invalid guild ID.' },
@@ -155,7 +152,7 @@ async function executeGuildPurge(guildId: string, env: GuildRefreshEnv): Promise
 
     const emblemResult = await env.SERVICE_EMBLEM.purgeGuild(guildId);
     if (!emblemResult.purged) {
-      if (cooldownWritten) await clearCooldownBestEffort(guildId, env);
+      await clearCooldownBestEffort(guildId, env);
       return {
         status: 400,
         body: { ok: false, reason: 'invalid_guild', message: 'Invalid guild ID.' },
@@ -167,7 +164,7 @@ async function executeGuildPurge(guildId: string, env: GuildRefreshEnv): Promise
 
     if (!edgePurged) {
       // Do not lock the user out for 5 minutes when edge cache invalidation did not complete.
-      if (cooldownWritten) await clearCooldownBestEffort(guildId, env);
+      await clearCooldownBestEffort(guildId, env);
       return {
         status: 200,
         body: { ok: true, refreshedAt, cooldownUntil: null, edgePurged: false },

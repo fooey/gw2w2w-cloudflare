@@ -258,4 +258,18 @@ describe('handleGuildRefreshRequest', () => {
     expect(res.body).toMatchObject({ ok: false, reason: 'error' });
     expect(kvDelete).toHaveBeenCalledWith(guildRefreshCooldownKey(GUILD_ID));
   });
+
+  it('fails closed with 500 without calling purge RPCs when the KV cooldown write fails', async () => {
+    const { env, kvPut, kvDelete, apiPurgeGuild, emblemPurgeGuild } = makeEnv();
+    kvPut.mockRejectedValueOnce(new Error('KV outage'));
+    const req = makePostRequest(`/guilds/${GUILD_ID}`);
+
+    const res = await handleGuildRefreshRequest(req, GUILD_ID, env);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toMatchObject({ ok: false, reason: 'error' });
+    expect(apiPurgeGuild).not.toHaveBeenCalled();
+    expect(emblemPurgeGuild).not.toHaveBeenCalled();
+    expect(kvDelete).not.toHaveBeenCalled();
+  });
 });

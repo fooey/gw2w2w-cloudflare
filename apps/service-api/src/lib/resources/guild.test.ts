@@ -102,12 +102,16 @@ describe('purgeGuildCache', () => {
   });
 
   it('still deletes R2 and KV and reports edgePurged=false when edge cache purge fails', async () => {
-    const { env, r2Delete } = makeMockEnv();
-    const { cache } = makeMockCache({ success: false, errors: [{ code: 1000, message: 'rate limited' }] });
+    const { env, r2Delete, kvDelete } = makeMockEnv({
+      [`guild:${GUILD_ID}`]: { id: GUILD_ID, name: 'ArenaNet', tag: 'ANet' },
+    });
+    const { cache, purge } = makeMockCache({ success: false, errors: [{ code: 1000, message: 'rate limited' }] });
 
     const result = await purgeGuildCache(GUILD_ID, env, undefined, cache);
 
     expect(r2Delete).toHaveBeenCalledTimes(1);
+    expect(kvDelete).toHaveBeenCalledWith('guild-name:arenanet');
+    expect(purge).toHaveBeenCalledWith({ tags: [guildCacheTag(GUILD_ID)] });
     expect(result).toStrictEqual({ purged: true, edgePurged: false });
   });
 

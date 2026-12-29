@@ -17,6 +17,20 @@ export interface CachedEmblem {
   readonly expiresAt: string;
 }
 
+export interface PurgeGenerationGuard {
+  readonly guildId: string;
+  readonly generation: number;
+}
+
+// Per-isolate monotonic purge generation keyed by canonical uppercase guild UUID.
+// Checked before committing non-blocking `waitUntil` R2 writes so a render that started before
+// `purgeEmblemCache` cannot repopulate deleted R2 keys after the purge completes.
+const purgeGenerations = new Map<string, number>();
+
+export function getEmblemPurgeGeneration(guildId: string): number {
+  return purgeGenerations.get(guildId.toUpperCase()) ?? 0;
+}
+
 export function emblemCacheKey(guildId: string, size: EmblemSize): string {
   return `emblems:${guildId}:${size}`;
 }
@@ -41,7 +55,15 @@ export async function readCachedEmblem(objectStore: EmblemStore, key: string): P
   return { bytes, expiresAt };
 }
 
-export async function writeCachedEmblem(objectStore: EmblemStore, key: string, emblem: CachedEmblem): Promise<unknown> {
+export async function writeCachedEmblem(
+  objectStore: EmblemStore,
+  key: string,
+  emblem: CachedEmblem,
+  guard?: PurgeGenerationGuard,
+): Promise<unknown> {
+  if (guard !== undefined && getEmblemPurgeGeneration(guard.guildId) !== guard.generation) {
+    return null;
+  }
   return objectStore.put(key, emblem.bytes, {
     customMetadata: { expiresAt: emblem.expiresAt },
     httpMetadata: { contentType: 'image/webp' },
@@ -61,6 +83,7 @@ export async function purgeEmblemCache(
   }
 
   const canonicalId = guildId.toUpperCase();
+  purgeGenerations.set(canonicalId, getEmblemPurgeGeneration(canonicalId) + 1);
   // Delete both canonical uppercase and legacy lowercase variants during rollout.
   const idVariants = [...new Set([canonicalId, canonicalId.toLowerCase(), guildId])];
   const r2Keys = idVariants.flatMap((id) => EMBLEM_SIZES.map((size) => emblemCacheKey(id, size)));

@@ -176,4 +176,24 @@ describe('GuildRefreshCard', () => {
     expect(screen.getByRole('button', { name: 'Refresh Guild' }).hasAttribute('disabled')).toBe(false);
     expect(screen.getByText(/edge cache invalidation did not complete/u)).toBeDefined();
   });
+
+  it('shows in-flight duplicate cooldown message even when cooldownUntil is omitted', () => {
+    render(
+      <GuildRefreshCard
+        guildId={GUILD_ID}
+        cooldownUntil={null}
+        cacheInfo={null}
+        initialNow={NOW_MS}
+        fetcher={makeFetcher({
+          data: {
+            ok: false,
+            reason: 'cooldown',
+            message: 'A refresh for this guild is already in progress. Please wait a moment.',
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText(/already in progress/u)).toBeDefined();
+  });
 });

@@ -14,7 +14,13 @@ import type { CloudflareEnv } from '#index';
 import type { RenderedEmblem } from '#lib/api';
 import type { CachedEmblem } from '#lib/emblem-cache';
 import { getApiClient, getEmblemBytes, getEmblemBytesByGuildId, HttpError, searchGuild } from '#lib/api';
-import { emblemCacheKey, newEmblemExpiry, readCachedEmblem, writeCachedEmblem } from '#lib/emblem-cache';
+import {
+  emblemCacheKey,
+  getEmblemPurgeGeneration,
+  newEmblemExpiry,
+  readCachedEmblem,
+  writeCachedEmblem,
+} from '#lib/emblem-cache';
 
 const getEnableCacheLogging = () => true;
 
@@ -142,6 +148,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
         }
       }
 
+      const purgeGuard = { guildId, generation: getEmblemPurgeGeneration(guildId) };
       const cacheKey = emblemCacheKey(guildId, size);
       const cached = await readCachedEmblem(objectStore, cacheKey);
 
@@ -160,7 +167,7 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
       if (resizedFromCache) {
         if (getEnableCacheLogging()) console.info(`r2 HIT for ${baseKey}, resizing to ${size}`);
-        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resizedFromCache));
+        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, resizedFromCache, purgeGuard));
         return webpResponse(resizedFromCache.bytes, guildId);
       }
 
@@ -177,10 +184,14 @@ export const serviceEmblemRoute = new Hono<{ Bindings: CloudflareEnv }>()
 
       const expiresAt = newEmblemExpiry();
       // Also replaces a cached 128px entry that couldn't be decoded.
-      c.executionCtx.waitUntil(writeCachedEmblem(objectStore, baseKey, { bytes: rendered.base, expiresAt }));
+      c.executionCtx.waitUntil(
+        writeCachedEmblem(objectStore, baseKey, { bytes: rendered.base, expiresAt }, purgeGuard),
+      );
 
       if (size !== DEFAULT_EMBLEM_SIZE) {
-        c.executionCtx.waitUntil(writeCachedEmblem(objectStore, cacheKey, { bytes: rendered.bytes, expiresAt }));
+        c.executionCtx.waitUntil(
+          writeCachedEmblem(objectStore, cacheKey, { bytes: rendered.bytes, expiresAt }, purgeGuard),
+        );
       }
       return webpResponse(rendered.bytes, guildId);
     },

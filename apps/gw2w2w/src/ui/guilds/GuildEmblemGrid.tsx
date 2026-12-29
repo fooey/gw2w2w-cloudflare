@@ -47,7 +47,7 @@ export function GuildEmblemGrid({
         {emblemBackgroundClasses.map((backgroundClass) => (
           <li key={backgroundClass}>
             <Link
-              href={linkHref ?? getEmblemSrc(guildId, size)}
+              href={linkHref ?? getEmblemSrc(guildId, size, cacheBuster)}
               className={clsx(backgroundClass, 'inline-flex rounded-xl p-4')}
             >
               <img

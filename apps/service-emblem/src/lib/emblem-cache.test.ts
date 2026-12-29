@@ -5,7 +5,14 @@ import { EMBLEM_SIZES } from '@repo/emblem-renderer/sizes';
 import { guildCacheTag } from '@repo/utils';
 
 import type { CachedEmblem, EmblemStore } from './emblem-cache';
-import { emblemCacheKey, newEmblemExpiry, purgeEmblemCache, readCachedEmblem, writeCachedEmblem } from './emblem-cache';
+import {
+  emblemCacheKey,
+  getEmblemPurgeGeneration,
+  newEmblemExpiry,
+  purgeEmblemCache,
+  readCachedEmblem,
+  writeCachedEmblem,
+} from './emblem-cache';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GUILD_ID = '4BBB52AA-D768-4FC6-8EDE-C299F2822F0F';
@@ -136,5 +143,16 @@ describe('purgeEmblemCache', () => {
 
     expect(store.delete).toHaveBeenCalledTimes(1);
     expect(result).toStrictEqual({ purged: true, edgePurged: false });
+  });
+
+  it('skips stale writeCachedEmblem calls whose purge generation was bumped before writing', async () => {
+    const store = makeStore(null);
+    const generation = getEmblemPurgeGeneration(GUILD_ID);
+    await purgeEmblemCache(GUILD_ID, store);
+
+    const emblem: CachedEmblem = { bytes: new Uint8Array([9]), expiresAt: '2030-01-01T00:00:00.000Z' };
+    await writeCachedEmblem(store, emblemCacheKey(GUILD_ID, 128), emblem, { guildId: GUILD_ID, generation });
+
+    expect(store.put).not.toHaveBeenCalled();
   });
 });

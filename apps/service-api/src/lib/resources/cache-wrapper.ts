@@ -147,7 +147,7 @@ export async function withKvCache<T>(
  */
 export async function withObjectCacheWithMeta<T>(
   objectKey: string,
-  apiCall: () => Promise<T>,
+  apiCall: (isStale: () => boolean) => Promise<T>,
   cacheProviders: CacheProviders,
   config: CacheConfig = {},
 ): Promise<ObjectCacheResult<T>> {
@@ -197,7 +197,7 @@ export async function withObjectCacheWithMeta<T>(
       objectKey,
       async (isStale) => {
         try {
-          const data = await apiCall();
+          const data = await apiCall(isStale);
           if (enableLogging) {
             console.info(`object fetch [${objectKey}] → ok`);
           }
