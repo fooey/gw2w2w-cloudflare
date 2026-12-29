@@ -74,11 +74,10 @@ request → Cloudflare edge
 
 That short-circuit is load-bearing rather than trivia: `/favicon.ico` is only reachable as a route because no `public/favicon.ico` exists. Adding that file would silently shadow the route.
 
-**Render.** `workers/app.ts` does three things and then gets out of the way:
+**Render.** `workers/app.ts` does two things and then gets out of the way:
 
-1. Installs the `Temporal` polyfill (absent from workerd) before any route module loads
-2. Puts `env` and `ctx` into a `RouterContextProvider`
-3. Hands the request to React Router's `createRequestHandler`
+1. Fast-rejects scanner/asset 404 probes, then puts `env` and `ctx` into a `RouterContextProvider`
+2. Hands the request to React Router's `createRequestHandler`
 
 React Router matches against `src/routes.ts`, runs the matched `loader` server-side inside workerd, renders to HTML, and responds. Because loaders run there, `SERVICE_API` is a direct Worker-to-Worker call — the browser never talks to `api.gw2w2w.com`.
 

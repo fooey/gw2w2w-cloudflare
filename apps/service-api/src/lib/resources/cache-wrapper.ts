@@ -1,5 +1,3 @@
-import { Temporal } from '@js-temporal/polyfill';
-
 import { isNonEmptyString, withJitter } from '@repo/utils';
 
 import type { CacheProviders } from '#lib/resources/index';

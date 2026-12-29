@@ -6,7 +6,7 @@ export default defineConfig({
   worker: {
     name: 'gw2w2w-cloudflare',
     compatibilityDate: '2026-01-01',
-    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public', 'temporal'],
     entrypoint: './workers/app.ts',
     limits: {
       cpuMs: 100,

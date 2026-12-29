@@ -6,6 +6,7 @@ export default defineConfig({
   worker: {
     name: 'service-emblem',
     compatibilityDate: '2026-03-10',
+    compatibilityFlags: ['temporal'],
     entrypoint: 'src/index.ts',
     cache: {
       enabled: true,
