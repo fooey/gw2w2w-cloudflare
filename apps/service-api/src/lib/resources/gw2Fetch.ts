@@ -172,17 +172,19 @@ export async function gw2Fetch(
       headers: proxyHeaders,
       signal: AbortSignal.timeout(timeoutMs),
     });
+    const proxyUsable = proxyResponse.ok || proxyResponse.status === 404;
     // Don't let a less-useful proxy failure (5xx, 401, etc.) replace a direct 429 we already
-    // have in hand — a 429 from either path is a recognized, handleable response; anything
-    // else from the proxy is strictly worse than the 429 we're about to discard.
-    if (directResponse && !proxyResponse.ok && proxyResponse.status !== 429) {
+    // have in hand — a usable upstream response (2xx or 404) or a 429 from either path is a
+    // recognized, handleable response; anything else from the proxy is strictly worse than
+    // the 429 we're about to discard.
+    if (directResponse && !proxyUsable && proxyResponse.status !== 429) {
       return directResponse;
     }
     if (directFailure !== null) {
       // Only lock this isolate onto the proxy for 60s when the proxy actually returned a
       // usable upstream response (2xx or 404). Leaving the cooldown closed on proxy 429/5xx
       // preserves direct-429 fallback and lets whichever path recovers first win.
-      if (proxyResponse.ok || proxyResponse.status === 404) {
+      if (proxyUsable) {
         localDirectUnhealthyUntil = Date.now() + LOCAL_DIRECT_COOLDOWN_MS;
       }
       logDirectFallback(path, directFailure, proxyResponse.status);

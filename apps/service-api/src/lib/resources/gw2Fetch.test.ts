@@ -343,6 +343,42 @@ describe('gw2Fetch', () => {
     expect(proxyThrowFetch).toHaveBeenCalledTimes(4);
   });
 
+  it('returns proxy 404 and opens the per-isolate cooldown after a direct 429', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
+    const env = createEnv();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(new Response('not found', { status: 404 }))
+      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = await gw2Fetch(env as never, '/guild/missing-id');
+
+    expect(first.status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const [logged] = warnSpy.mock.calls[0] as [Record<string, unknown>];
+
+    expect(logged).toMatchObject({
+      event: 'gw2_direct_fallback',
+      reason: '429',
+      status: 429,
+      proxyStatus: 404,
+      path: '/guild/missing-id',
+    });
+    expect(logged.directMs).toBeTypeOf('number');
+
+    const second = await gw2Fetch(env as never, '/build');
+
+    expect(second.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [thirdUrl] = fetchMock.mock.calls[2] as [URL, RequestInit];
+
+    expect(thirdUrl.toString()).toBe('https://czt-proxy.gw2w2w.com/v2/build');
+  });
+
   it('logs a structured warning with query params stripped when falling back on direct 429', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockReturnValue();
     const env = createEnv();
