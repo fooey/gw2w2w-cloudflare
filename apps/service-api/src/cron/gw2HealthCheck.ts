@@ -7,7 +7,7 @@ const HEALTH_CHECK_PATH = '/build';
 // Longer than the 1-minute cron interval + Cloudflare KV's 60-second edge read cache
 // (120s worst-case staleness), with an extra 60s margin so a delayed/missed tick
 // doesn't flip status back to "healthy" before the next probe refreshes the timestamp.
-// Recovery still happens as soon as a healthy probe deletes the key (<= 60s KV propagation).
+// Recovery begins when a healthy probe deletes the key; other locations may continue seeing cached data.
 export const UNHEALTHY_COOLDOWN_MS = 180_000;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 
