@@ -4,9 +4,11 @@ import type { CloudflareEnv } from '#index';
 import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY } from '#lib/resources/gw2Fetch';
 
 const HEALTH_CHECK_PATH = '/build';
-// Longer than the 1-minute cron interval so a single delayed/missed tick doesn't
-// flip status back to "healthy" before the next check actually confirms it.
-const UNHEALTHY_COOLDOWN_MS = 90_000;
+// Longer than the 1-minute cron interval + Cloudflare KV's 60-second edge read cache
+// (120s worst-case staleness), with an extra 60s margin so a delayed/missed tick
+// doesn't flip status back to "healthy" before the next probe refreshes the timestamp.
+// Recovery still happens as soon as a healthy probe deletes the key (<= 60s KV propagation).
+export const UNHEALTHY_COOLDOWN_MS = 180_000;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 
 interface ProbeResult {
