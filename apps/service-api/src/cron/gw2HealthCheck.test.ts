@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GW2_DIRECT_UNHEALTHY_KV_KEY, GW2_PROXY_UNHEALTHY_KV_KEY } from '#lib/resources/gw2Fetch';
 
-import { checkGw2Health } from './gw2HealthCheck';
+import { UNHEALTHY_COOLDOWN_MS, checkGw2Health } from './gw2HealthCheck';
 
 interface FakeEnv {
   GW2_API_BASE: string;
@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -48,15 +49,20 @@ describe('checkGw2Health', () => {
   });
 
   it('marks an endpoint unhealthy on a 429', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-30T20:00:00Z'));
+
     const env = createEnv();
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 429 })));
 
     await checkGw2Health(env as never);
 
-    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.put).toHaveBeenCalledWith(GW2_DIRECT_UNHEALTHY_KV_KEY, expect.any(String), {
+    const expectedUntil = String(Date.now() + UNHEALTHY_COOLDOWN_MS);
+
+    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.put).toHaveBeenCalledWith(GW2_DIRECT_UNHEALTHY_KV_KEY, expectedUntil, {
       expirationTtl: 300,
     });
-    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.put).toHaveBeenCalledWith(GW2_PROXY_UNHEALTHY_KV_KEY, expect.any(String), {
+    expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.put).toHaveBeenCalledWith(GW2_PROXY_UNHEALTHY_KV_KEY, expectedUntil, {
       expirationTtl: 300,
     });
     expect(env.EMBLEM_ENGINE_GUILD_LOOKUP.delete).not.toHaveBeenCalled();
